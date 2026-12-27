@@ -12,6 +12,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.Proxy
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -32,7 +33,7 @@ class DownloadWorker(context: android.content.Context, params: WorkerParameters)
         if (!directory.exists()) directory.mkdirs()
         val stableKey = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
             .take(8).joinToString("") { "%02x".format(it) }
-        val client = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS)
+        val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.MILLISECONDS).build()
 
         suspend fun saveHls(playlistUrl: String): Result {
