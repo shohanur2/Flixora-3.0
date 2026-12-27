@@ -509,6 +509,7 @@ private fun ProfileScreen(
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
     var speed by remember { mutableFloatStateOf(prefs.getFloat("default_speed", 1f)) }
     var subtitleLanguage by remember { mutableStateOf(prefs.getString("subtitle_language", "").orEmpty()) }
+    val lastPlaybackCheck = prefs.getString("last_playback_check", "No playback test recorded on this device").orEmpty()
     Column(modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Me", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().padding(vertical = 22.dp).clip(RoundedCornerShape(20.dp)).background(Panel).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -525,7 +526,9 @@ private fun ProfileScreen(
             else Icon(Icons.Default.Wifi, null, tint = Blue)
             Text("  Test MovieBox connection", color = Color.White)
         }
-        Text("Player settings", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 20.dp))
+        Text("Last playback check", color = Blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+        Text(lastPlaybackCheck, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        Text("Player settings", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Resume playback", color = Color.White, fontWeight = FontWeight.SemiBold)
