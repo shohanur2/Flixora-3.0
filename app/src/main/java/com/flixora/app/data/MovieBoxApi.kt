@@ -68,6 +68,8 @@ class MovieBoxApi(context: Context) {
         .build()
     // Rotate across known MovieBox mobile API gateways on DNS/edge failures.
     private val apiHosts = listOf(
+        "api7.aoneroom.com",
+        "api8.aoneroom.com",
         "api.inmoviebox.com",
         "api.aoneroom.com",
         "api6.aoneroom.com",
@@ -196,7 +198,7 @@ class MovieBoxApi(context: Context) {
         }
     }
 
-    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?page=1&tabId=$tabId&version=&host=$activeApiHost")
+    suspend fun home(tabId: Int = 0): JSONObject = get("/wefeed-mobile-bff/tab-operating?page=1&tabId=$tabId&version=&host=$activeApiHost")
     suspend fun trending(page: Int = 1): JSONObject = post("/wefeed-mobile-bff/subject-api/trending/v2", JSONObject().put("page", page).put("perPage", 20))
     suspend fun search(query: String, page: Int = 1, type: Int = 0): JSONObject =
         post("/wefeed-mobile-bff/subject-api/search/v2", JSONObject().put("page", page).put("perPage", 20).put("keyword", query).put("type", type))
