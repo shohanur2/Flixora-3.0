@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
 import com.flixora.app.data.*
 import com.flixora.app.download.DownloadManager
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun CineNovaApp() {
     val context = LocalContext.current
@@ -283,7 +285,7 @@ private fun HomeScreen(
                 Text("N", color = Blue, fontSize = 29.sp, fontWeight = FontWeight.Black)
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("CineNova", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("FLIXORA", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("Discover something great", color = Muted, fontSize = 12.sp)
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Refresh", tint = Blue) }
