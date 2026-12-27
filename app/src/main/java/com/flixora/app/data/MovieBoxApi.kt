@@ -1,0 +1,174 @@
+package com.flixora.app.data
+
+import android.content.Context
+import android.provider.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import android.util.Base64
+
+/**
+ * Signed MovieBox BFF client. Request signing and visitor login follow the
+ * currently documented mobile BFF protocol. Tokens/device identity are cached
+ * locally; upstream responses remain dynamic JSON to tolerate schema changes.
+ */
+class MovieBoxApi(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("moviebox_session", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+    private val base = "https://api.inmoviebox.com"
+    private val packageName = "com.flixora.app"
+    private val versionName = "3.0.0"
+    private val versionCode = 50020126
+    private val deviceId by lazy { prefs.getString("device_id", null) ?: UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString("device_id", it).apply() } }
+    private val gaid by lazy { prefs.getString("gaid", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("gaid", it).apply() } }
+    private val userAgent by lazy { "$packageName/$versionCode (Linux; U; Android ${android.os.Build.VERSION.RELEASE}; en_US; ${android.os.Build.MODEL}; Build/${android.os.Build.ID})" }
+    private val clientInfo by lazy {
+        JSONObject().apply {
+            put("package_name", packageName); put("version_name", versionName); put("version_code", versionCode)
+            put("os", "android"); put("os_version", android.os.Build.VERSION.RELEASE)
+            put("install_ch", "ps"); put("install_store", "ps"); put("device_id", deviceId)
+            put("gaid", gaid); put("brand", android.os.Build.BRAND); put("model", android.os.Build.MODEL)
+            put("system_language", Locale.getDefault().language); put("net", "NETWORK_WIFI")
+            put("region", Locale.getDefault().country.ifBlank { "US" }); put("timezone", java.util.TimeZone.getDefault().id)
+            put("sp_code", "40401"); put("X-Play-Mode", "2")
+        }.toString()
+    }
+
+    suspend fun visitorLogin(force: Boolean = false): String = withContext(Dispatchers.IO) {
+        if (!force) prefs.getString("visitor_token", null)?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+        val response = send("POST", "/wefeed-mobile-bff/user-api/visitor-login", "{}", null)
+        val token = response.optJSONObject("data")?.optString("token").orEmpty()
+        check(token.isNotBlank()) { "MovieBox visitor session did not return a token" }
+        prefs.edit().putString("visitor_token", token).apply()
+        token
+    }
+
+    suspend fun get(path: String): JSONObject = requestWithSession("GET", path, null)
+    suspend fun post(path: String, body: JSONObject): JSONObject = requestWithSession("POST", path, body.toString())
+
+    private suspend fun requestWithSession(method: String, path: String, body: String?): JSONObject = withContext(Dispatchers.IO) {
+        var token = visitorLogin()
+        var result = send(method, path, body, token)
+        val code = result.optInt("code", 0)
+        if (code == 441 || code == 401) {
+            token = visitorLogin(true)
+            result = send(method, path, body, token)
+        }
+        val finalCode = result.optInt("code", 0)
+        check(finalCode == 0 || !result.has("code")) { "MovieBox API error ($finalCode): ${result.optString("message")}" }
+        result
+    }
+
+    private fun send(method: String, path: String, body: String?, token: String?): JSONObject {
+        val url = base + path
+        val ts = System.currentTimeMillis().toString()
+        val signed = signature(method, url, body, ts)
+        val requestBody = body?.toRequestBody("application/json".toMediaTypeCompat())
+        val builder = Request.Builder().url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .header("x-client-token", "$ts,${md5(ts.reversed())}")
+            .header("x-tr-signature", "$ts|2|$signed")
+            .header("x-client-info", clientInfo)
+            .header("x-client-status", "0")
+        if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
+        if (method == "POST") builder.post(requestBody ?: "{}".toRequestBody("application/json".toMediaTypeCompat())) else builder.get()
+        http.newCall(builder.build()).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            check(response.isSuccessful) { "MovieBox HTTP ${response.code}: ${text.take(180)}" }
+            return JSONObject(text)
+        }
+    }
+
+    private fun signature(method: String, fullUrl: String, body: String?, timestamp: String): String {
+        val parsed = fullUrl.toHttpUrl()
+        val pairs = parsed.queryParameterNames.sorted().flatMap { key ->
+            parsed.queryParameterValues(key).map { value -> "$key=$value" }
+        }.joinToString("&")
+        val resource = parsed.encodedPath + if (pairs.isNotEmpty()) "?$pairs" else ""
+        val bytes = body?.toByteArray(Charsets.UTF_8)
+        val bodyHash = if (bytes == null || bytes.isEmpty()) "" else md5(bytes.copyOfRange(0, minOf(bytes.size, 102400)))
+        val length = if (bytes == null || bytes.isEmpty()) "" else bytes.size.toString()
+        val canonical = listOf(method.uppercase(), "application/json", "application/json", length, timestamp, bodyHash, resource).joinToString("\n")
+        val key = Base64.decode("76iRl07s0xSN9jqmEWAt79EBJZulIQIsV64FZr2O", Base64.DEFAULT)
+        val mac = Mac.getInstance("HmacMD5")
+        mac.init(SecretKeySpec(key, "HmacMD5"))
+        return Base64.encodeToString(mac.doFinal(canonical.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    private fun md5(value: String): String = md5(value.toByteArray(Charsets.UTF_8))
+    private fun md5(value: ByteArray): String = MessageDigest.getInstance("MD5").digest(value).joinToString("") { "%02x".format(it) }
+
+    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-h5api-bff/tab-operating?host=api.inmoviebox.com&page=1&pageSize=30&tabId=$tabId")
+    suspend fun trending(page: Int = 1): JSONObject = post("/wefeed-mobile-bff/subject-api/trending/v2", JSONObject().put("page", page).put("perPage", 20))
+    suspend fun search(query: String, page: Int = 1, type: Int = 0): JSONObject =
+        post("/wefeed-mobile-bff/subject-api/search/v2", JSONObject().put("page", page).put("perPage", 20).put("keyword", query).put("type", type))
+    suspend fun details(subjectId: String): JSONObject = get("/wefeed-mobile-bff/subject-api/get?subjectId=$subjectId")
+    suspend fun seasons(subjectId: String): JSONObject = get("/wefeed-mobile-bff/subject-api/season-info?subjectId=$subjectId")
+    suspend fun resources(subjectId: String, season: Int? = null, episode: Int? = null): JSONObject {
+        val path = if (season != null && episode != null)
+            "/wefeed-mobile-bff/subject-api/resource/v2?subjectId=$subjectId&se=$season&epFrom=$episode&epTo=$episode&page=1&perPage=30"
+        else "/wefeed-mobile-bff/subject-api/resource?subjectId=$subjectId&page=1&perPage=30"
+        return get(path)
+    }
+    suspend fun subtitles(subjectId: String, season: Int? = null, episode: Int? = null): List<JSONObject> {
+        val catalogue = resources(subjectId, season, episode).optJSONObject("data")?.optJSONArray("list") ?: JSONArray()
+        val result = linkedMapOf<String, JSONObject>()
+        for (i in 0 until catalogue.length()) {
+            val rid = catalogue.optJSONObject(i)?.optString("resourceId").orEmpty()
+            if (rid.isBlank()) continue
+            runCatching {
+                val caps = get("/wefeed-mobile-bff/subject-api/get-ext-captions?subjectId=$subjectId&resourceId=$rid")
+                    .optJSONObject("data")?.optJSONArray("extCaptions") ?: JSONArray()
+                for (j in 0 until caps.length()) caps.optJSONObject(j)?.let { cap ->
+                    val language = cap.optString("lan")
+                    if (language.isNotBlank() && !result.containsKey(language)) result[language] = JSONObject(cap.toString()).put("resourceId", rid)
+                }
+            }
+        }
+        return result.values.sortedBy { if (it.optString("lan") == "en") 0 else 1 }
+    }
+    suspend fun playableResources(subjectId: String, season: Int = 0, episode: Int = 0): List<JSONObject> {
+        val first = get("/wefeed-mobile-bff/ugc/video/first-by-subject?subjectId=$subjectId").optJSONObject("data") ?: return emptyList()
+        val ugcId = first.optString("ugcVideoId")
+        if (ugcId.isBlank() || ugcId == "0") return emptyList()
+        val items = if (season > 0 && episode > 0) {
+            val collectionId = first.optJSONObject("belongToCollection")?.optString("collectionId").orEmpty()
+            if (collectionId.isNotBlank()) get("/wefeed-mobile-bff/ugc/collection/download-list?collectionId=$collectionId&page=1&perPage=100")
+                .optJSONObject("data")?.optJSONArray("items") ?: JSONArray()
+            else JSONArray()
+        } else JSONArray()
+        val download = if (items.length() > 0) items else get("/wefeed-mobile-bff/ugc/video/download?ugcVideoId=$ugcId")
+            .optJSONObject("data")?.optJSONArray("items") ?: JSONArray()
+        val streams = mutableListOf<JSONObject>()
+        for (i in 0 until download.length()) {
+            val entry = download.optJSONObject(i) ?: continue
+            val renditions = entry.optJSONArray("resources") ?: continue
+            for (j in 0 until renditions.length()) renditions.optJSONObject(j)?.let { stream ->
+                if (stream.optString("url").startsWith("https://")) streams += stream
+            }
+        }
+        return streams.distinctBy { it.optString("url") }.sortedByDescending { it.optString("resolutions").toIntOrNull() ?: 0 }
+    }
+
+    private fun String.toHttpUrl(): HttpUrl = okhttp3.HttpUrl.get(this)
+    private fun String.toMediaTypeCompat() = okhttp3.MediaType.get(this)
+}
