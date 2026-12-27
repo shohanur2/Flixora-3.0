@@ -236,7 +236,7 @@ private fun CineNovaApp() {
                             PlayerEngine.launch(context, resource, selected!!.title, selected!!, if (selected!!.kind == "Movie") 0 else season, if (selected!!.kind == "Movie") 0 else episode)
                         }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PlayArrow, null, tint = Blue)
-                            Text("  $quality  •  \${stream.optString("format", "video")}", color = Color.White)
+                            Text("  $quality  •  ${stream.optString("format", "video")}", color = Color.White)
                         }
                     }
                     if (subtitleOptions.isNotEmpty()) {
@@ -309,7 +309,7 @@ private fun HomeScreen(
                         Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
                             Text("FEATURED", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                             Text(hero.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                            Text("\${hero.year}  •  \${hero.kind}", color = Color(0xFFD5DCE7), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                            Text("${hero.year}  •  ${hero.kind}", color = Color(0xFFD5DCE7), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                             Button(onClick = { onOpen(hero) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = RoundedCornerShape(24.dp)) {
                                 Icon(Icons.Default.PlayArrow, null); Text("  View details")
                             }
@@ -374,7 +374,7 @@ private fun DetailScreen(
         }
         Column(Modifier.padding(20.dp)) {
             Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("\${jsonString(data, "releaseDate", "year").ifBlank { item.year }}  •  \${item.kind}  •  \${jsonString(data, "genre", "category").ifBlank { item.genre }}",
+            Text("${jsonString(data, "releaseDate", "year").ifBlank { item.year }}  •  ${item.kind}  •  ${jsonString(data, "genre", "category").ifBlank { item.genre }}",
                 color = Muted, modifier = Modifier.padding(top = 7.dp))
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onPlay, enabled = !busyPlayback && !loading, modifier = Modifier.weight(1f).height(54.dp),
@@ -425,7 +425,7 @@ private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: L
                     Icon(Icons.Default.Download, null, tint = Blue)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(d.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("\${d.status}  •  \${d.progress}%", color = Muted, fontSize = 12.sp)
+                        Text("${d.status}  •  ${d.progress}%", color = Muted, fontSize = 12.sp)
                         LinearProgressIndicator(progress = { d.progress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Blue)
                     }
                     IconButton(onClick = { onCancel(d.workId) }) { Icon(Icons.Default.Close, "Cancel", tint = Muted) }
@@ -447,7 +447,7 @@ private fun ProfileScreen(modifier: Modifier, history: List<HistoryEntry>, onOpe
         if (history.isEmpty()) Text("Your watch history will appear after playback.", color = Muted, modifier = Modifier.padding(top = 12.dp))
         else LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(history) { entry ->
-                MediaListRow(entry.item, onClick = { onOpen(entry.item) }, subtitle = "\${(entry.positionMs / 60000)} min watched")
+                MediaListRow(entry.item, onClick = { onOpen(entry.item) }, subtitle = "${(entry.positionMs / 60000)} min watched")
             }
         }
     }
@@ -465,7 +465,7 @@ private fun PosterCard(item: MediaItem, onOpen: (MediaItem) -> Unit) {
             else Icon(Icons.Default.Movie, null, tint = Muted, modifier = Modifier.align(Alignment.Center).size(40.dp))
         }
         Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
-        Text("\${item.year}  •  \${item.kind}", color = Muted, fontSize = 11.sp)
+        Text("${item.year}  •  ${item.kind}", color = Muted, fontSize = 11.sp)
     }
 }
 @Composable
@@ -474,7 +474,7 @@ private fun MediaListRow(item: MediaItem, onClick: () -> Unit, subtitle: String?
         AsyncImage(item.posterUrl.takeIf { it.isNotBlank() }, null, Modifier.size(72.dp, 94.dp).clip(RoundedCornerShape(11.dp)).background(Navy), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
-            Text(subtitle ?: "\${item.year}  •  \${item.kind}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+            Text(subtitle ?: "${item.year}  •  ${item.kind}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
         }
         Icon(Icons.Default.ChevronRight, null, tint = Muted)
     }
