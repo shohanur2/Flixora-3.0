@@ -30,6 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
+import coil.Coil
+import coil.ImageLoader
+import okhttp3.OkHttpClient
+import java.net.Proxy
 import com.flixora.app.data.*
 import com.flixora.app.download.DownloadManager
 import com.flixora.app.player.PlayerEngine
@@ -48,6 +52,7 @@ private val Muted = Color(0xFF9AA5B5)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Coil.setImageLoader(ImageLoader.Builder(this).okHttpClient { OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build() }.build())
         window.statusBarColor = android.graphics.Color.rgb(8, 10, 16)
         window.navigationBarColor = android.graphics.Color.rgb(8, 10, 16)
         setContent { FlixoraTheme { CineNovaApp() } }
