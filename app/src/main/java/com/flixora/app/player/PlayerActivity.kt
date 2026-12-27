@@ -74,6 +74,9 @@ class PlayerActivity : ComponentActivity() {
                     ))
                 }
                 exo.setMediaItem(mediaBuilder.build())
+                val resume = getSharedPreferences("playback_resume", MODE_PRIVATE)
+                    .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L)
+                if (resume > 5_000L) exo.seekTo(resume)
                 exo.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
@@ -93,6 +96,26 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        player?.let { exo ->
+            val id = intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty()
+            if (id.isNotBlank()) {
+                getSharedPreferences("playback_resume", MODE_PRIVATE).edit().putLong(id, exo.currentPosition).apply()
+                val item = com.flixora.app.data.MediaItem(
+                    intent.getStringExtra(EXTRA_TITLE) ?: "Untitled",
+                    intent.getStringExtra(EXTRA_KIND) ?: "Movie",
+                    intent.getStringExtra(EXTRA_YEAR) ?: "", "",
+                    intent.getStringExtra(EXTRA_POSTER) ?: "", id
+                )
+                com.flixora.app.data.FlixoraStore(this).recordProgress(
+                    item, exo.currentPosition, exo.duration.coerceAtLeast(0L),
+                    intent.getIntExtra(EXTRA_SEASON, 0), intent.getIntExtra(EXTRA_EPISODE, 0)
+                )
+            }
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) return
@@ -107,5 +130,11 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_TITLE = "com.flixora.player.TITLE"
         const val EXTRA_SUBTITLE_URL = "com.flixora.player.SUBTITLE_URL"
         const val EXTRA_SUBTITLE_LANGUAGE = "com.flixora.player.SUBTITLE_LANGUAGE"
+        const val EXTRA_SUBJECT_ID = "com.flixora.player.SUBJECT_ID"
+        const val EXTRA_POSTER = "com.flixora.player.POSTER"
+        const val EXTRA_KIND = "com.flixora.player.KIND"
+        const val EXTRA_YEAR = "com.flixora.player.YEAR"
+        const val EXTRA_SEASON = "com.flixora.player.SEASON"
+        const val EXTRA_EPISODE = "com.flixora.player.EPISODE"
     }
 }
