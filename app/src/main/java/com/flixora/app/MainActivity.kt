@@ -341,7 +341,7 @@ private fun DetailScreen(
     val description = jsonString(data, "description", "introduction", "overview", "content").ifBlank { item.overview }
     val seasons = seasonData?.optJSONArray("seasons") ?: seasonData?.optJSONArray("list") ?: JSONArray()
     val selectedSeason = (0 until seasons.length()).mapNotNull { seasons.optJSONObject(it) }.firstOrNull { it.optInt("se", it.optInt("season", 0)) == season }
-    val maxEpisodes = selectedSeason?.optInt("maxEp", selectedSeason.optInt("episodeCount", 1))?.coerceAtLeast(1) ?: 1
+    val maxEpisodes = selectedSeason?.let { it.optInt("maxEp", it.optInt("episodeCount", 1)).coerceAtLeast(1) } ?: 1
     Column(Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
@@ -452,7 +452,7 @@ private fun PosterCard(item: MediaItem, onOpen: (MediaItem) -> Unit) {
 @Composable
 private fun MediaListRow(item: MediaItem, onClick: () -> Unit, subtitle: String? = null) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).clickable { onClick() }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(item.posterUrl.ifBlank { null }, null, Modifier.size(72.dp, 94.dp).clip(RoundedCornerShape(11.dp)).background(Navy), contentScale = ContentScale.Crop)
+        AsyncImage(item.posterUrl.takeIf { it.isNotBlank() }, null, Modifier.size(72.dp, 94.dp).clip(RoundedCornerShape(11.dp)).background(Navy), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
             Text(subtitle ?: "\${item.year}  •  \${item.kind}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
