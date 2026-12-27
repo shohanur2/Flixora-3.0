@@ -221,11 +221,13 @@ class MovieBoxApi(context: Context) {
             for (i in 0 until all.length()) {
                 val entry = all.optJSONObject(i) ?: continue
                 val label = entry.optString("epTitle") + " " + entry.optString("title")
-                if (pattern.containsMatchIn(label)) matched.put(entry)
+                val numericMatch = entry.optInt("se", -1) == season && entry.optInt("ep", -1) == episode
+                if (numericMatch || pattern.containsMatchIn(label)) matched.put(entry)
             }
             matched
         } else JSONArray()
-        val download = if (items.length() > 0) items else get("/wefeed-mobile-bff/ugc/video/download?ugcVideoId=$ugcId")
+        if (season > 0 && episode > 0 && items.length() == 0) return emptyList()
+        val download = if (season > 0 && episode > 0) items else get("/wefeed-mobile-bff/ugc/video/download?ugcVideoId=$ugcId")
             .optJSONObject("data")?.optJSONArray("items") ?: JSONArray()
         val streams = mutableListOf<JSONObject>()
         for (i in 0 until download.length()) {
