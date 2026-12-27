@@ -48,7 +48,7 @@ class PlayerActivity : ComponentActivity() {
             setBackgroundColor(android.graphics.Color.BLACK)
             addView(playerView, FrameLayout.LayoutParams(-1, -1))
         }
-        val menu = LinearLayout(this).apply {
+        val topControls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(8, 8, 8, 8)
             setBackgroundColor(0x99080A10.toInt())
@@ -62,7 +62,7 @@ class PlayerActivity : ComponentActivity() {
                 setBackgroundColor(0xFF17233B.toInt())
                 setOnClickListener { action(this) }
             }
-            menu.addView(button, LinearLayout.LayoutParams(-2, -2).apply { setMargins(4, 4, 4, 4) })
+            topControls.addView(button, LinearLayout.LayoutParams(-2, -2).apply { setMargins(4, 4, 4, 4) })
         }
         menuButton("Speed") { anchor ->
             PopupMenu(this, anchor).apply {
@@ -77,7 +77,7 @@ class PlayerActivity : ComponentActivity() {
         }
         menuButton("Audio") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_AUDIO) }
         menuButton("Subtitles") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_TEXT) }
-        root.addView(menu, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+        root.addView(topControls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
             topMargin = (8 * resources.displayMetrics.density).toInt()
             marginEnd = (8 * resources.displayMetrics.density).toInt()
         })
