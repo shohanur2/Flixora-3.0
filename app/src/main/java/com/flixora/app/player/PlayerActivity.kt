@@ -25,7 +25,9 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import okhttp3.OkHttpClient
+import java.net.Proxy
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -170,7 +172,7 @@ class PlayerActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         val headers = intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String> ?: hashMapOf()
         val userAgent = headers.remove("User-Agent") ?: "FLIXORA/3.0 Android"
-        val httpFactory = DefaultHttpDataSource.Factory()
+        val httpFactory = OkHttpDataSource.Factory(OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build())
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(headers)
