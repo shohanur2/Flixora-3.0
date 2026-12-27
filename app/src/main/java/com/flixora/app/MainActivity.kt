@@ -103,6 +103,15 @@ private fun CineNovaApp() {
         } else if (query.isBlank()) searchItems = emptyList()
     }
 
+    LaunchedEffect(tab) {
+        if (tab == "Vault") {
+            while (true) {
+                refreshLibrary()
+                delay(1200)
+            }
+        }
+    }
+
     LaunchedEffect(selected?.id) {
         detail = null
         seasonData = null
