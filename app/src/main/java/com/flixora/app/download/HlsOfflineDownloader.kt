@@ -31,7 +31,7 @@ object HlsOfflineDownloader {
             return client.newCall(req).execute()
         }
         fun readText(url: String): Pair<String, String> = request(url).use { response ->
-            check(response.isSuccessful) { "Playlist request failed (HTTP ${response.code})" }
+            if (!response.isSuccessful) throw java.io.IOException("Playlist request failed (HTTP ${response.code})")
             response.body?.string().orEmpty() to response.request.url.toString()
         }
         fun resolve(base: String, value: String): String = URI(base).resolve(value.trim()).toString()
@@ -39,8 +39,8 @@ object HlsOfflineDownloader {
             if (target.exists() && target.length() > 0) return target.length()
             val temp = File(target.parentFile, target.name + ".part")
             request(url, range).use { response ->
-                check(response.isSuccessful) { "Segment request failed (HTTP ${response.code})" }
-                val body = response.body ?: error("Empty segment response")
+                if (!response.isSuccessful) throw java.io.IOException("Segment request failed (HTTP ${response.code})")
+                val body = response.body ?: throw java.io.IOException("Empty segment response")
                 body.byteStream().use { input ->
                     FileOutputStream(temp, false).use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -53,8 +53,8 @@ object HlsOfflineDownloader {
                     }
                 }
             }
-            check(temp.length() > 0) { "Empty media segment" }
-            if (!temp.renameTo(target)) error("Could not save media segment")
+            if (temp.length() == 0L) throw java.io.IOException("Empty media segment")
+            if (!temp.renameTo(target)) throw java.io.IOException("Could not save media segment")
             return target.length()
         }
 
