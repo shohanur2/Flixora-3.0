@@ -265,7 +265,7 @@ private fun CineNovaApp() {
                             showSourcePicker = false
                             val sub = subtitleOptions.getOrNull(selectedSubtitle)
                             val track = if (sub == null) emptyList() else listOf(SubtitleTrack(
-                                sub.optString("lanName", sub.optString("lan", "Unknown")),
+                                sub.optString("lan", sub.optString("language", "und")),
                                 sub.optString("url"), if (sub.optString("url").substringBefore("?").endsWith(".vtt", true)) "vtt" else "srt"
                             ))
                             val resource = PlaybackResource("moviebox", "MovieBox", quality, stream.optString("url"), headers = repo.api.mediaHeaders(stream.optString("url"), stream), subtitles = track)
