@@ -220,6 +220,12 @@ private fun CineNovaApp() {
                     repo.store.removeDownload(id)
                     refreshLibrary()
                 },
+                onPause = { id ->
+                    val entry = downloadItems.firstOrNull { it.workId == id }
+                    runCatching { DownloadManager.cancel(context, java.util.UUID.fromString(id)) }
+                    repo.store.updateDownload(id, "paused", entry?.progress ?: 0, error = "Paused by user")
+                    refreshLibrary()
+                },
                 onPlay = { entry ->
                     val path = entry.localPath
                     if (entry.status == "completed" && !path.isNullOrBlank() && File(path).exists()) {
@@ -443,7 +449,7 @@ private fun DetailScreen(
 }
 
 @Composable
-private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: List<DownloadEntry>, onOpen: (MediaItem) -> Unit, onCancel: (String) -> Unit, onPlay: (DownloadEntry) -> Unit, onRetry: (DownloadEntry) -> Unit) {
+private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: List<DownloadEntry>, onOpen: (MediaItem) -> Unit, onCancel: (String) -> Unit, onPause: (String) -> Unit, onPlay: (DownloadEntry) -> Unit, onRetry: (DownloadEntry) -> Unit) {
     Column(modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp)) {
         Text("Vault", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 16.dp))
         Text("Saved titles", color = Blue, fontWeight = FontWeight.Bold)
@@ -462,8 +468,9 @@ private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: L
                         if (!d.errorMessage.isNullOrBlank()) Text(d.errorMessage, color = Color(0xFFFF9D9D), fontSize = 10.sp, maxLines = 2)
                         LinearProgressIndicator(progress = { d.progress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Blue)
                     }
+                    if (d.status in listOf("queued", "downloading", "retrying")) IconButton(onClick = { onPause(d.workId) }) { Icon(Icons.Default.Pause, "Pause", tint = Blue) }
                     if (d.status == "completed") IconButton(onClick = { onPlay(d) }) { Icon(Icons.Default.PlayArrow, "Play offline", tint = Blue) }
-                    if (d.status in listOf("failed", "paused", "unsupported")) IconButton(onClick = { onRetry(d) }) { Icon(Icons.Default.Refresh, "Retry", tint = Blue) }
+                    if (d.status in listOf("failed", "paused", "unsupported")) IconButton(onClick = { onRetry(d) }) { Icon(Icons.Default.Refresh, "Resume / retry", tint = Blue) }
                     IconButton(onClick = { onCancel(d.workId) }) { Icon(Icons.Default.Close, "Remove", tint = Muted) }
                 }
             }
