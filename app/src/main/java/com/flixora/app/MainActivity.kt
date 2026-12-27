@@ -473,19 +473,67 @@ private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: L
 }
 
 @Composable
-private fun ProfileScreen(modifier: Modifier, history: List<HistoryEntry>, onOpen: (MediaItem) -> Unit) {
-    Column(modifier.fillMaxSize().background(Bg).padding(20.dp)) {
+private fun ProfileScreen(
+    modifier: Modifier,
+    history: List<HistoryEntry>,
+    prefs: android.content.SharedPreferences,
+    onOpen: (MediaItem) -> Unit,
+    onClearHistory: () -> Unit
+) {
+    var autoplay by remember { mutableStateOf(prefs.getBoolean("autoplay_next", true)) }
+    var speed by remember { mutableFloatStateOf(prefs.getFloat("default_speed", 1f)) }
+    var subtitleLanguage by remember { mutableStateOf(prefs.getString("subtitle_language", "").orEmpty()) }
+    Column(modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Me", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().padding(vertical = 22.dp).clip(RoundedCornerShape(20.dp)).background(Panel).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(54.dp).clip(CircleShape).background(Navy), contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, tint = Blue, modifier = Modifier.size(30.dp)) }
-            Column(Modifier.padding(start = 14.dp)) { Text("Guest profile", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text("Flixora 3.0 • Local library", color = Muted, fontSize = 12.sp) }
-        }
-        Text("Watch History", color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        if (history.isEmpty()) Text("Your watch history will appear after playback.", color = Muted, modifier = Modifier.padding(top = 12.dp))
-        else LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(history) { entry ->
-                MediaListRow(entry.item, onClick = { onOpen(entry.item) }, subtitle = "${(entry.positionMs / 60000)} min watched")
+            Column(Modifier.padding(start = 14.dp)) {
+                Text("Guest profile", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Flixora 3.0 • Local library", color = Muted, fontSize = 12.sp)
             }
+        }
+        Text("Player settings", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Auto-play next episode", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Remember this preference for series playback", color = Muted, fontSize = 11.sp)
+            }
+            Switch(checked = autoplay, onCheckedChange = {
+                autoplay = it
+                prefs.edit().putBoolean("autoplay_next", it).apply()
+            })
+        }
+        Text("Default playback speed • " + String.format(java.util.Locale.US, "%.2fx", speed), color = Color.White, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { value ->
+                FilterChip(selected = speed == value, onClick = {
+                    speed = value
+                    prefs.edit().putFloat("default_speed", value).apply()
+                }, label = { Text("${value}x") })
+            }
+        }
+        OutlinedTextField(
+            value = subtitleLanguage,
+            onValueChange = {
+                subtitleLanguage = it
+                prefs.edit().putString("subtitle_language", it.trim()).apply()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Preferred subtitle language") },
+            placeholder = { Text("e.g. en, bn") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF34435D), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+        )
+        Divider(color = Color(0xFF26364F), modifier = Modifier.padding(vertical = 18.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Watch History", color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClearHistory, enabled = history.isNotEmpty()) { Text("Clear", color = Blue) }
+        }
+        if (history.isEmpty()) Text("Your watch history will appear after playback.", color = Muted, modifier = Modifier.padding(top = 12.dp))
+        else history.forEach { entry ->
+            MediaListRow(entry.item, onClick = { onOpen(entry.item) }, subtitle = "${entry.positionMs / 60000} min watched")
+            Spacer(Modifier.height(9.dp))
         }
     }
 }
