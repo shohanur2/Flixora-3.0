@@ -127,7 +127,11 @@ class MovieBoxApi(context: Context) {
         val orderedHosts = listOf(activeApiHost) + apiHosts.filterNot { it == activeApiHost }
         val failures = mutableListOf<String>()
         for (host in orderedHosts) {
-            val url = "https://$host$path"
+            val baseUrl = "https://$host$path".toHttpUrl()
+            // The tab feed's host hint must match the gateway currently being tried.
+            val url = if (baseUrl.encodedPath.endsWith("/tab-operating")) {
+                baseUrl.newBuilder().setQueryParameter("host", host).build().toString()
+            } else baseUrl.toString()
             val ts = System.currentTimeMillis().toString()
             val signed = signature(method, url, body, ts)
             val requestBody = body?.toRequestBody("application/json".toMediaType())
@@ -145,7 +149,7 @@ class MovieBoxApi(context: Context) {
                 val response = http.newCall(builder.build()).execute()
                 val status = response.code
                 val text = response.use { it.body?.string().orEmpty() }
-                if (status == 407 || status == 502 || status == 503 || status == 504) {
+                if (status == 404 || status == 407 || status == 502 || status == 503 || status == 504) {
                     failures += "$host HTTP $status: ${text.take(100)}"
                     continue
                 }
@@ -192,7 +196,7 @@ class MovieBoxApi(context: Context) {
         }
     }
 
-    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?host=$activeApiHost&page=1&pageSize=30&tabId=$tabId")
+    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?page=1&tabId=$tabId&version=&host=$activeApiHost")
     suspend fun trending(page: Int = 1): JSONObject = post("/wefeed-mobile-bff/subject-api/trending/v2", JSONObject().put("page", page).put("perPage", 20))
     suspend fun search(query: String, page: Int = 1, type: Int = 0): JSONObject =
         post("/wefeed-mobile-bff/subject-api/search/v2", JSONObject().put("page", page).put("perPage", 20).put("keyword", query).put("type", type))
