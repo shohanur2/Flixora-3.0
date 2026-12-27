@@ -209,7 +209,23 @@ private fun CineNovaApp() {
                 Modifier.padding(pad), homeItems, loading, error, category,
                 onCategory = { category = it }, onOpen = { selected = it; season = 1; episode = 1 },
                 onRefresh = { scope.launch { loading = true; runCatching { repo.home() }.onSuccess { homeItems = it }.onFailure { error = it.message ?: "Refresh failed" }; loading = false } },
-                history = historyItems
+                history = historyItems,
+                onPlay = { item ->
+                    scope.launch {
+                        busyPlayback = true
+                        error = ""
+                        runCatching {
+                            val streams = repo.streams(item.id, if (item.kind == "Movie") 0 else 1, if (item.kind == "Movie") 0 else 1)
+                            check(streams.isNotEmpty()) { "No playable video is available for this title." }
+                            val stream = streams.first()
+                            val url = stream.optString("url")
+                            val quality = stream.optString("resolutions", stream.optString("resolution", "Auto"))
+                            val resource = PlaybackResource("moviebox", "MovieBox", quality, url, headers = repo.api.mediaHeaders(url, stream))
+                            PlayerEngine.launch(context, resource, item.title, item, if (item.kind == "Movie") 0 else 1, if (item.kind == "Movie") 0 else 1)
+                        }.onFailure { error = it.message ?: "Could not start playback." }
+                        busyPlayback = false
+                    }
+                }
             )
             tab == "Explore" -> ExploreScreen(
                 Modifier.padding(pad), query, { query = it }, searchItems, loading, error,
@@ -328,7 +344,7 @@ private fun CineNovaApp() {
 private fun HomeScreen(
     modifier: Modifier, items: List<MediaItem>, loading: Boolean, error: String, category: String,
     onCategory: (String) -> Unit, onOpen: (MediaItem) -> Unit, onRefresh: () -> Unit,
-    history: List<HistoryEntry>
+    history: List<HistoryEntry>, onPlay: (MediaItem) -> Unit
 ) {
     val visibleItems = when (category) {
         "Movies" -> items.filter { it.kind.equals("Movie", true) }
@@ -361,16 +377,27 @@ private fun HomeScreen(
             visibleItems.isEmpty() -> EmptyState(if (error.isNotBlank()) error else "No titles in this category.", "Choose another category or refresh")
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 item {
-                    val hero = visibleItems.first()
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(340.dp).clip(RoundedCornerShape(26.dp)).background(Navy)) {
-                        if (hero.posterUrl.isNotBlank()) AsyncImage(hero.posterUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE050810)))))
-                        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                            Text("FEATURED", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text(hero.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                            Text("${hero.year}  •  ${hero.kind}", color = Color(0xFFD5DCE7), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-                            Button(onClick = { onOpen(hero) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = RoundedCornerShape(24.dp)) {
-                                Icon(Icons.Default.PlayArrow, null); Text("  View details")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        items(visibleItems.take(6)) { hero ->
+                            Box(Modifier.width(330.dp).height(340.dp).clip(RoundedCornerShape(26.dp)).background(Navy)) {
+                                val heroImage = hero.backdropUrl.ifBlank { hero.posterUrl }
+                                if (heroImage.isNotBlank()) AsyncImage(heroImage, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE050810)))))
+                                Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                                    Text("FEATURED", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                    Text(hero.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                    Text("${hero.year}  •  ${hero.kind}", color = Color(0xFFD5DCE7), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                                    Button(onClick = { onPlay(hero) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = RoundedCornerShape(24.dp)) {
+                                        Icon(Icons.Default.PlayArrow, null); Text("  Play Now")
+                                    }
+                                }
+                                Box(Modifier.fillMaxSize().clickable { onPlay(hero) })
+                                Button(onClick = { onPlay(hero) }, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = CircleShape) {
+                                    Icon(Icons.Default.PlayArrow, "Play")
+                                }
                             }
                         }
                     }
