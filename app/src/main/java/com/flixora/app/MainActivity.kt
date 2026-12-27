@@ -479,7 +479,7 @@ private fun ProfileScreen(
     onOpen: (MediaItem) -> Unit,
     onClearHistory: () -> Unit
 ) {
-    var autoplay by remember { mutableStateOf(prefs.getBoolean("autoplay_next", true)) }
+    var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
     var speed by remember { mutableFloatStateOf(prefs.getFloat("default_speed", 1f)) }
     var subtitleLanguage by remember { mutableStateOf(prefs.getString("subtitle_language", "").orEmpty()) }
     Column(modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -494,12 +494,12 @@ private fun ProfileScreen(
         Text("Player settings", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Auto-play next episode", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Remember this preference for series playback", color = Muted, fontSize = 11.sp)
+                Text("Resume playback", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Continue from the last watched position", color = Muted, fontSize = 11.sp)
             }
-            Switch(checked = autoplay, onCheckedChange = {
-                autoplay = it
-                prefs.edit().putBoolean("autoplay_next", it).apply()
+            Switch(checked = resumePlayback, onCheckedChange = {
+                resumePlayback = it
+                prefs.edit().putBoolean("resume_playback", it).apply()
             })
         }
         Text("Default playback speed • " + String.format(java.util.Locale.US, "%.2fx", speed), color = Color.White, fontWeight = FontWeight.SemiBold)
