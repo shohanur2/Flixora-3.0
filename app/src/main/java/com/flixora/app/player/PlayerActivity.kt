@@ -2,16 +2,20 @@ package com.flixora.app.player
 
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Toast
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -22,6 +26,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 
@@ -29,6 +34,7 @@ import androidx.media3.ui.PlayerView
 class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private lateinit var playerView: PlayerView
+    private var screenLocked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,11 +85,80 @@ class PlayerActivity : ComponentActivity() {
         menuButton("Subtitles") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_TEXT) }
         menuButton("−10s") { _ -> player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) } }
         menuButton("+10s") { _ -> player?.let { exo -> exo.seekTo(if (exo.duration > 0) (exo.currentPosition + 10_000L).coerceAtMost(exo.duration) else exo.currentPosition + 10_000L) } }
+        val gestureLayer = View(this).apply { setBackgroundColor(android.graphics.Color.TRANSPARENT) }
+        root.addView(gestureLayer, FrameLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.58f).toInt(), Gravity.CENTER))
         root.addView(topControls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
             topMargin = (8 * resources.displayMetrics.density).toInt()
             marginEnd = (8 * resources.displayMetrics.density).toInt()
         })
+        val lockOverlay = TextView(this).apply {
+            text = "SCREEN LOCKED  •  TAP TO UNLOCK"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(0xCC080A10.toInt())
+            visibility = View.GONE
+            setOnClickListener {
+                screenLocked = false
+                visibility = View.GONE
+                topControls.visibility = View.VISIBLE
+            }
+        }
+        root.addView(lockOverlay, FrameLayout.LayoutParams(-1, -1))
+        menuButton("Lock") {
+            screenLocked = true
+            lockOverlay.visibility = View.VISIBLE
+            topControls.visibility = View.GONE
+        }
         setContentView(root)
+
+        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        var startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        var startBrightness = 0.5f
+        var startPosition = 0L
+        var gestureMode = 0
+        val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean {
+                startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                startBrightness = window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
+                startPosition = player?.currentPosition ?: 0L
+                gestureMode = 0
+                return true
+            }
+            override fun onScroll(first: MotionEvent?, current: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                val origin = first ?: return false
+                if (screenLocked) return true
+                val dx = origin.x - current.x
+                val dy = origin.y - current.y
+                if (gestureMode == 0) gestureMode = when {
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy) -> 1
+                    origin.x < resources.displayMetrics.widthPixels / 2f -> 2
+                    else -> 3
+                }
+                when (gestureMode) {
+                    1 -> player?.let { exo ->
+                        val duration = exo.duration
+                        if (duration > 0) exo.seekTo((startPosition + dx / resources.displayMetrics.widthPixels * duration).toLong().coerceIn(0L, duration))
+                    }
+                    2 -> {
+                        val attributes = window.attributes
+                        attributes.screenBrightness = (startBrightness + dy / resources.displayMetrics.heightPixels).coerceIn(0.05f, 1f)
+                        window.attributes = attributes
+                    }
+                    3 -> {
+                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val value = (startVolume + dy / resources.displayMetrics.heightPixels * max).toInt().coerceIn(0, max)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+                    }
+                }
+                return true
+            }
+            override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
+                playerView.showController()
+                return true
+            }
+        })
+        gestureLayer.setOnTouchListener { _, event -> if (screenLocked) true else gestures.onTouchEvent(event) }
 
         val url = intent.getStringExtra(EXTRA_URL)
         if (url.isNullOrBlank()) {
@@ -95,10 +170,11 @@ class PlayerActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         val headers = intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String> ?: hashMapOf()
         val userAgent = headers.remove("User-Agent") ?: "FLIXORA/3.0 Android"
-        val dataSource = DefaultHttpDataSource.Factory()
+        val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(headers)
+        val dataSource = DefaultDataSource.Factory(this, httpFactory)
 
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSource))
@@ -117,6 +193,13 @@ class PlayerActivity : ComponentActivity() {
                     ))
                 }
                 exo.setMediaItem(mediaBuilder.build())
+                val prefs = getSharedPreferences("player_settings", MODE_PRIVATE)
+                exo.playbackParameters = PlaybackParameters(prefs.getFloat("default_speed", 1f))
+                val subtitleLanguage = prefs.getString("subtitle_language", "").orEmpty()
+                if (subtitleLanguage.isNotBlank()) {
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .setPreferredTextLanguage(subtitleLanguage).build()
+                }
                 val resume = getSharedPreferences("playback_resume", MODE_PRIVATE)
                     .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L)
                 if (resume > 5_000L) exo.seekTo(resume)
