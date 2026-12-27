@@ -174,7 +174,7 @@ private fun CineNovaApp() {
                         error = ""
                         runCatching {
                             streamOptions = repo.streams(item.id, if (item.kind == "Movie") 0 else season, if (item.kind == "Movie") 0 else episode)
-                            subtitleOptions = repo.subtitles(item.id, if (item.kind == "Movie") null else season, if (item.kind == "Movie") null else episode)
+                            subtitleOptions = repo.subtitles(item.id, if (item.kind == "Movie") null else season, if (item.kind == "Movie") null else episode, item.title)
                         }.onSuccess {
                             if (streamOptions.isEmpty()) error = "No playable source was returned for this title or episode."
                             else { selectedSubtitle = subtitleOptions.indexOfFirst { s -> s.optString("lan") == "en" }.let { if (it < 0) 0 else it }; showSourcePicker = true }
