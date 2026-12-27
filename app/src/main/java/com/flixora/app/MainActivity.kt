@@ -361,8 +361,6 @@ private fun DetailScreen(
     val description = jsonString(data, "description", "introduction", "overview", "content").ifBlank { item.overview }
     val releaseYear = jsonString(data, "releaseDate", "year").ifBlank { item.year }
     val genre = jsonString(data, "genre", "category").ifBlank { item.genre }
-    val releaseYear = jsonString(data, "releaseDate", "year").ifBlank { item.year }
-    val genre = jsonString(data, "genre", "category").ifBlank { item.genre }
     val seasons = seasonData?.optJSONArray("seasons") ?: seasonData?.optJSONArray("list") ?: JSONArray()
     val selectedSeason = (0 until seasons.length()).mapNotNull { seasons.optJSONObject(it) }.firstOrNull { it.optInt("se", it.optInt("season", 0)) == season }
     val maxEpisodes = selectedSeason?.let { it.optInt("maxEp", it.optInt("episodeCount", 1)).coerceAtLeast(1) } ?: 1
