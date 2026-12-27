@@ -1,28 +1,61 @@
-name: Android CI
+name: FLIXORA 3.0 Android CI
 on:
   push:
     branches: [main, cinenova-full-rebuild]
   pull_request:
     branches: [main]
 concurrency:
-  group: android-build-${{ github.ref }}
+  group: cinenova-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout FLIXORA
+        uses: actions/checkout@v4
+      - name: Checkout Build 836 SparkBoxCore
+        uses: actions/checkout@v4
+        with:
+          repository: devfahim00/SparkBoxCore
+          ref: main
+          path: sparkbox-core-src
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Install Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Build SparkBoxCore for universal APK
+        working-directory: sparkbox-core-src
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release -p sparkbox-ffi
+          test -s ../app/src/main/jniLibs/arm64-v8a/libsparkbox_ffi.so
+          test -s ../app/src/main/jniLibs/armeabi-v7a/libsparkbox_ffi.so
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Build universal debug APK
         run: gradle :app:assembleDebug
-      - name: Upload installable APK
-        uses: actions/upload-artifact@v4
+      - name: Verify JNI libraries in APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          for ABI in arm64-v8a armeabi-v7a; do
+            unzip -Z1 "$APK" | grep -Fx "lib/$ABI/libsparkbox_ffi.so"
+            unzip -Z1 "$APK" | grep -Fx "lib/$ABI/libflixora_jni.so"
+          done
+      - uses: actions/upload-artifact@v4
         with:
           name: FLIXORA-3.0-universal-debug
           path: app/build/outputs/apk/debug/app-debug.apk
