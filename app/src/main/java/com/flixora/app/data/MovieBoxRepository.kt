@@ -26,7 +26,7 @@ class MovieBoxRepository(context: Context) {
     suspend fun seasons(id: String): JSONObject = api.seasons(id)
     suspend fun resources(id: String, season: Int? = null, episode: Int? = null) = api.resources(id, season, episode)
     suspend fun streams(id: String, season: Int = 0, episode: Int = 0) = api.playableResources(id, season, episode)
-    suspend fun subtitles(id: String, season: Int? = null, episode: Int? = null) = api.subtitles(id, season, episode)
+    suspend fun subtitles(id: String, season: Int? = null, episode: Int? = null, query: String? = null) = api.subtitles(id, season, episode, query)
 
     private fun collectSubjects(value: Any?, out: LinkedHashMap<String, MediaItem>) {
         when (value) {
