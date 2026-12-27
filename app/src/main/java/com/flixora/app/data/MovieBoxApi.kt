@@ -74,7 +74,8 @@ class MovieBoxApi(context: Context) {
             result = send(method, path, body, token)
         }
         val finalCode = result.optInt("code", 0)
-        check(finalCode == 0 || !result.has("code")) { "MovieBox API error ($finalCode): ${result.optString("message")}" }
+        val errorMessage = result.optString("message")
+        check(finalCode == 0 || !result.has("code")) { "MovieBox API error ($finalCode): $errorMessage" }
         result
     }
 
