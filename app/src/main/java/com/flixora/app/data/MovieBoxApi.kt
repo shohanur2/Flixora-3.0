@@ -67,12 +67,12 @@ class MovieBoxApi(context: Context) {
         .retryOnConnectionFailure(true)
         .build()
     private val base = "https://api.inmoviebox.com"
-    private val packageName = "com.flixora.app"
-    private val versionName = "3.0.0"
+    private val packageName = "com.community.oneroom"
+    private val versionName = "4.0.02"
     private val versionCode = 50020126
     private val deviceId by lazy { prefs.getString("device_id", null) ?: UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString("device_id", it).apply() } }
     private val gaid by lazy { prefs.getString("gaid", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("gaid", it).apply() } }
-    private val userAgent by lazy { "$packageName/$versionCode (Linux; U; Android ${android.os.Build.VERSION.RELEASE}; en_US; ${android.os.Build.MODEL}; Build/${android.os.Build.ID})" }
+    private val userAgent by lazy { "$packageName/$versionCode (Linux; U; Android ${android.os.Build.VERSION.RELEASE}; en_US; ${android.os.Build.MODEL}; Build/${android.os.Build.ID}; Cronet/135.0.7012.3)" }
     private val clientInfo by lazy {
         JSONObject().apply {
             put("package_name", packageName); put("version_name", versionName); put("version_code", versionCode)
