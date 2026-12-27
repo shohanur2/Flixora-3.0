@@ -122,7 +122,7 @@ class MovieBoxApi(context: Context) {
             .header("x-client-info", clientInfo)
             .header("x-client-status", "0")
         if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
-        if (method == "POST") builder.post(requestBody ?: "{}".toRequestBody("application/json".toMediaTypeCompat())) else builder.get()
+        if (method == "POST") builder.post(requestBody ?: "{}".toRequestBody("application/json".toMediaType())) else builder.get()
         http.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             check(response.isSuccessful) { "MovieBox HTTP ${response.code}: ${text.take(180)}" }
