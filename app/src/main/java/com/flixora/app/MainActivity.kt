@@ -382,7 +382,7 @@ private fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(visibleItems.take(6)) { hero ->
-                            Box(Modifier.width(330.dp).height(340.dp).clip(RoundedCornerShape(26.dp)).background(Navy)) {
+                            Box(Modifier.width(330.dp).height(340.dp).clip(RoundedCornerShape(26.dp)).background(Navy).clickable { onPlay(hero) }) {
                                 val heroImage = hero.backdropUrl.ifBlank { hero.posterUrl }
                                 if (heroImage.isNotBlank()) AsyncImage(heroImage, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE050810)))))
@@ -393,10 +393,6 @@ private fun HomeScreen(
                                     Button(onClick = { onPlay(hero) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = RoundedCornerShape(24.dp)) {
                                         Icon(Icons.Default.PlayArrow, null); Text("  Play Now")
                                     }
-                                }
-                                Box(Modifier.fillMaxSize().clickable { onPlay(hero) })
-                                Button(onClick = { onPlay(hero) }, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = CircleShape) {
-                                    Icon(Icons.Default.PlayArrow, "Play")
                                 }
                             }
                         }
