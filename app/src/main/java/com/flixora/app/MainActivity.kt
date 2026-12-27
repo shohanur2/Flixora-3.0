@@ -96,7 +96,13 @@ private fun CineNovaApp() {
     }
 
     LaunchedEffect(Unit) {
-        loading = true
+        val cached = runCatching { repo.cachedHome() }.getOrDefault(emptyList())
+        if (cached.isNotEmpty()) {
+            homeItems = cached
+            loading = false
+        } else {
+            loading = true
+        }
         runCatching { repo.home() }
             .onSuccess { homeItems = it; error = if (it.isEmpty()) "No titles returned by the content service." else "" }
             .onFailure { error = it.message ?: "Unable to load live catalogue." }
@@ -277,8 +283,8 @@ private fun CineNovaApp() {
                 onTestConnection = {
                     scope.launch {
                         apiTesting = true
-                        apiTestStatus = "Checking visitor session and live catalogue…"
-                        runCatching { repo.api.visitorLogin(true); repo.home() }
+                        apiTestStatus = "Checking anonymous content connection…"
+                        runCatching { repo.home() }
                             .onSuccess { apiTestStatus = "Connected • ${it.size} live titles received" }
                             .onFailure { apiTestStatus = "Connection failed • ${it.message ?: "Unknown error"}" }
                         apiTesting = false
