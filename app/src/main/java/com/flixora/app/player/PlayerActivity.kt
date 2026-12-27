@@ -200,8 +200,8 @@ class PlayerActivity : ComponentActivity() {
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                         .setPreferredTextLanguage(subtitleLanguage).build()
                 }
-                val resume = getSharedPreferences("playback_resume", MODE_PRIVATE)
-                    .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L)
+                val resume = if (prefs.getBoolean("resume_playback", true)) getSharedPreferences("playback_resume", MODE_PRIVATE)
+                    .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L) else 0L
                 if (resume > 5_000L) exo.seekTo(resume)
                 exo.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
