@@ -237,7 +237,7 @@ private fun CineNovaApp() {
                             PlayerEngine.launch(context, resource, selected!!.title, selected!!, if (selected!!.kind == "Movie") 0 else season, if (selected!!.kind == "Movie") 0 else episode)
                         }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PlayArrow, null, tint = Blue)
-                            Text("  $quality  •  ${stream.optString("format", "video")}", color = Color.White)
+                            Text("  $quality  •  $format", color = Color.White)
                         }
                     }
                     if (subtitleOptions.isNotEmpty()) {
@@ -361,6 +361,8 @@ private fun DetailScreen(
     val description = jsonString(data, "description", "introduction", "overview", "content").ifBlank { item.overview }
     val releaseYear = jsonString(data, "releaseDate", "year").ifBlank { item.year }
     val genre = jsonString(data, "genre", "category").ifBlank { item.genre }
+    val releaseYear = jsonString(data, "releaseDate", "year").ifBlank { item.year }
+    val genre = jsonString(data, "genre", "category").ifBlank { item.genre }
     val seasons = seasonData?.optJSONArray("seasons") ?: seasonData?.optJSONArray("list") ?: JSONArray()
     val selectedSeason = (0 until seasons.length()).mapNotNull { seasons.optJSONObject(it) }.firstOrNull { it.optInt("se", it.optInt("season", 0)) == season }
     val maxEpisodes = selectedSeason?.let { it.optInt("maxEp", it.optInt("episodeCount", 1)).coerceAtLeast(1) } ?: 1
@@ -377,7 +379,7 @@ private fun DetailScreen(
         }
         Column(Modifier.padding(20.dp)) {
             Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("${jsonString(data, "releaseDate", "year").ifBlank { item.year }}  •  ${item.kind}  •  ${jsonString(data, "genre", "category").ifBlank { item.genre }}",
+            Text("$releaseYear  •  ${item.kind}  •  $genre",
                 color = Muted, modifier = Modifier.padding(top = 7.dp))
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onPlay, enabled = !busyPlayback && !loading, modifier = Modifier.weight(1f).height(54.dp),
