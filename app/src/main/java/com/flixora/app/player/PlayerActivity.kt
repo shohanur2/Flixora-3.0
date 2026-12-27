@@ -204,7 +204,15 @@ class PlayerActivity : ComponentActivity() {
                     .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L) else 0L
                 if (resume > 5_000L) exo.seekTo(resume)
                 exo.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            getSharedPreferences("player_settings", MODE_PRIVATE).edit()
+                                .putString("last_playback_check", "Playback started successfully").apply()
+                        }
+                    }
                     override fun onPlayerError(error: PlaybackException) {
+                        getSharedPreferences("player_settings", MODE_PRIVATE).edit()
+                            .putString("last_playback_check", "Playback failed: ${error.errorCodeName}").apply()
                         Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
                     }
                 })
