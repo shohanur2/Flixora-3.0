@@ -152,9 +152,16 @@ class MovieBoxApi(context: Context) {
         if (ugcId.isBlank() || ugcId == "0") return emptyList()
         val items = if (season > 0 && episode > 0) {
             val collectionId = first.optJSONObject("belongToCollection")?.optString("collectionId").orEmpty()
-            if (collectionId.isNotBlank()) get("/wefeed-mobile-bff/ugc/collection/download-list?collectionId=$collectionId&page=1&perPage=100")
-                .optJSONObject("data")?.optJSONArray("items") ?: JSONArray()
-            else JSONArray()
+            val all = if (collectionId.isNotBlank()) get("/wefeed-mobile-bff/ugc/collection/download-list?collectionId=$collectionId&page=1&perPage=100")
+                .optJSONObject("data")?.optJSONArray("items") ?: JSONArray() else JSONArray()
+            val matched = JSONArray()
+            val pattern = Regex("(?i)(?:s\\s*0*$season\\s*e\\s*0*$episode|season\\s*$season.*episode\\s*$episode|episode\\s*0*$episode)")
+            for (i in 0 until all.length()) {
+                val entry = all.optJSONObject(i) ?: continue
+                val label = entry.optString("epTitle") + " " + entry.optString("title")
+                if (pattern.containsMatchIn(label)) matched.put(entry)
+            }
+            matched
         } else JSONArray()
         val download = if (items.length() > 0) items else get("/wefeed-mobile-bff/ugc/video/download?ugcVideoId=$ugcId")
             .optJSONObject("data")?.optJSONArray("items") ?: JSONArray()
@@ -163,7 +170,11 @@ class MovieBoxApi(context: Context) {
             val entry = download.optJSONObject(i) ?: continue
             val renditions = entry.optJSONArray("resources") ?: continue
             for (j in 0 until renditions.length()) renditions.optJSONObject(j)?.let { stream ->
-                if (stream.optString("url").startsWith("https://")) streams += stream
+                val host = runCatching { okhttp3.HttpUrl.get(stream.optString("url")).host }.getOrDefault("")
+                val duration = stream.optLong("duration", 0L)
+                if (stream.optString("url").startsWith("https://") &&
+                    !host.endsWith("macdn.aoneroom.com") &&
+                    !(duration in 1L..119L)) streams += stream
             }
         }
         return streams.distinctBy { it.optString("url") }.sortedByDescending { it.optString("resolutions").toIntOrNull() ?: 0 }
