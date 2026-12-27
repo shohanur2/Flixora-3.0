@@ -187,7 +187,7 @@ private fun CineNovaApp() {
                     if (!url.endsWith(".mp4", true) && !url.contains(".mp4?")) {
                         Toast.makeText(context, "This source is not a direct MP4 download yet.", Toast.LENGTH_LONG).show()
                     } else runCatching {
-                        val id = DownloadManager.enqueue(context, selected!!.title, url).toString()
+                        val id = DownloadManager.enqueue(context, selected!!.title, url, repo.api.mediaHeaders(url, stream)).toString()
                         repo.store.addDownload(id, selected!!, url)
                         refreshLibrary()
                         Toast.makeText(context, "Download queued", Toast.LENGTH_SHORT).show()
@@ -233,7 +233,7 @@ private fun CineNovaApp() {
                                 sub.optString("lanName", sub.optString("lan", "Unknown")),
                                 sub.optString("url"), if (sub.optString("url").substringBefore("?").endsWith(".vtt", true)) "vtt" else "srt"
                             ))
-                            val resource = PlaybackResource("moviebox", "MovieBox", quality, stream.optString("url"), subtitles = track)
+                            val resource = PlaybackResource("moviebox", "MovieBox", quality, stream.optString("url"), headers = repo.api.mediaHeaders(stream.optString("url"), stream), subtitles = track)
                             PlayerEngine.launch(context, resource, selected!!.title, selected!!, if (selected!!.kind == "Movie") 0 else season, if (selected!!.kind == "Movie") 0 else episode)
                         }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PlayArrow, null, tint = Blue)
