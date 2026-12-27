@@ -75,6 +75,7 @@ object HlsOfflineDownloader {
         }
 
         val lines = playlistText.lines()
+        check(lines.none { it.startsWith("#EXT-X-SESSION-KEY:", true) }) { "Session-key DRM is not supported for offline playback" }
         check(lines.any { it.trim() == "#EXT-X-ENDLIST" }) { "Live HLS playlists cannot be saved for offline playback" }
         check(lines.none { it.contains("METHOD=SAMPLE-AES", true) || it.contains("METHOD=SAMPLE-AES-CTR", true) }) {
             "DRM/SAMPLE-AES HLS is not supported for offline playback"
@@ -88,6 +89,7 @@ object HlsOfflineDownloader {
         var initIndex = 0
         var segmentIndex = 0
         var pendingRange: String? = null
+        var previousRangeEnd = 0L
         val rewritten = mutableListOf<String>()
         for (line in lines) {
             if (isStopped()) throw InterruptedException("Download stopped")
@@ -122,7 +124,8 @@ object HlsOfflineDownloader {
                     val range = pendingRange?.let { spec ->
                         val parts = spec.split("@")
                         val length = parts[0].toLongOrNull() ?: error("Invalid HLS byte range")
-                        val offset = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+                        val offset = parts.getOrNull(1)?.toLongOrNull() ?: previousRangeEnd
+                        previousRangeEnd = offset + length
                         "bytes=$offset-${offset + length - 1}"
                     }
                     pendingRange = null
