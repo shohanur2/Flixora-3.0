@@ -1,6 +1,7 @@
 package com.flixora.app
 
 import android.os.Bundle
+import java.io.File
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -59,6 +60,7 @@ private fun CineNovaApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { MovieBoxRepository(context) }
+    val playerPrefs = remember { context.getSharedPreferences("player_settings", android.content.Context.MODE_PRIVATE) }
     var tab by remember { mutableStateOf("Home") }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Trending") }
@@ -187,8 +189,9 @@ private fun CineNovaApp() {
                     if (!url.endsWith(".mp4", true) && !url.contains(".mp4?")) {
                         Toast.makeText(context, "This source is not a direct MP4 download yet.", Toast.LENGTH_LONG).show()
                     } else runCatching {
-                        val id = DownloadManager.enqueue(context, selected!!.title, url, repo.api.mediaHeaders(url, stream)).toString()
-                        repo.store.addDownload(id, selected!!, url)
+                        val headers = repo.api.mediaHeaders(url, stream)
+                        val id = DownloadManager.enqueue(context, selected!!.title, url, headers).toString()
+                        repo.store.addDownload(id, selected!!, url, headers)
                         refreshLibrary()
                         Toast.makeText(context, "Download queued", Toast.LENGTH_SHORT).show()
                     }.onFailure { Toast.makeText(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show() }
@@ -209,9 +212,36 @@ private fun CineNovaApp() {
             tab == "Vault" -> VaultScreen(
                 Modifier.padding(pad), savedItems, downloadItems,
                 onOpen = { selected = it; season = 1; episode = 1 },
-                onCancel = { id -> runCatching { DownloadManager.cancel(context, java.util.UUID.fromString(id)) }; repo.store.removeDownload(id); refreshLibrary() }
+                onCancel = { id ->
+                    runCatching { DownloadManager.cancel(context, java.util.UUID.fromString(id)) }
+                    downloadItems.firstOrNull { it.workId == id }?.localPath?.let { path ->
+                        val file = File(path)
+                        if (file.isDirectory) file.deleteRecursively() else file.delete()
+                    }
+                    repo.store.removeDownload(id)
+                    refreshLibrary()
+                },
+                onPlay = { entry ->
+                    val path = entry.localPath
+                    if (entry.status == "completed" && !path.isNullOrBlank() && File(path).exists()) {
+                        PlayerEngine.launch(context, PlaybackResource("offline", "Offline", "Downloaded", android.net.Uri.fromFile(File(path)).toString()), entry.title)
+                    } else Toast.makeText(context, "This download is not ready to play.", Toast.LENGTH_SHORT).show()
+                },
+                onRetry = { entry ->
+                    val requestHeaders = runCatching {
+                        val json = JSONObject(entry.headersJson)
+                        buildMap { val keys = json.keys(); while (keys.hasNext()) { val key = keys.next(); put(key, json.getString(key)) } }
+                    }.getOrDefault(emptyMap())
+                    val newId = DownloadManager.enqueue(context, entry.title, entry.url, requestHeaders).toString()
+                    repo.store.addDownload(newId, MediaItem(entry.title, "Movie", "", "", "", entry.subjectId), entry.url, requestHeaders)
+                    refreshLibrary()
+                }
             )
-            else -> ProfileScreen(Modifier.padding(pad), historyItems, onOpen = { selected = it; season = 1; episode = 1 })
+            else -> ProfileScreen(
+                Modifier.padding(pad), historyItems, playerPrefs,
+                onOpen = { selected = it; season = 1; episode = 1 },
+                onClearHistory = { repo.store.clearHistory(); refreshLibrary() }
+            )
         }
     }
 
@@ -254,10 +284,11 @@ private fun CineNovaApp() {
                     TextButton(onClick = { streamOptions.firstOrNull()?.let { stream ->
                         val url = stream.optString("url")
                         if (url.endsWith(".mp4", true) || url.contains(".mp4?")) {
-                            val work = DownloadManager.enqueue(context, selected!!.title, url, repo.api.mediaHeaders(url, stream)).toString()
-                            repo.store.addDownload(work, selected!!, url); refreshLibrary()
+                            val headers = repo.api.mediaHeaders(url, stream)
+                            val work = DownloadManager.enqueue(context, selected!!.title, url, headers).toString()
+                            repo.store.addDownload(work, selected!!, url, headers); refreshLibrary()
                             Toast.makeText(context, "Download queued", Toast.LENGTH_SHORT).show()
-                        } else Toast.makeText(context, "Only direct MP4 download is enabled in this preview.", Toast.LENGTH_LONG).show()
+                        } else Toast.makeText(context, "This source has no downloadable URL.", Toast.LENGTH_LONG).show()
                     } }) { Icon(Icons.Default.Download, null, tint = Blue); Text("  Download selected source", color = Color.White) }
                 }
             },
@@ -413,7 +444,7 @@ private fun DetailScreen(
 }
 
 @Composable
-private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: List<DownloadEntry>, onOpen: (MediaItem) -> Unit, onCancel: (String) -> Unit) {
+private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: List<DownloadEntry>, onOpen: (MediaItem) -> Unit, onCancel: (String) -> Unit, onPlay: (DownloadEntry) -> Unit, onRetry: (DownloadEntry) -> Unit) {
     Column(modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp)) {
         Text("Vault", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 16.dp))
         Text("Saved titles", color = Blue, fontWeight = FontWeight.Bold)
@@ -429,9 +460,12 @@ private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: L
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(d.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text("${d.status}  •  ${d.progress}%", color = Muted, fontSize = 12.sp)
+                        if (!d.errorMessage.isNullOrBlank()) Text(d.errorMessage, color = Color(0xFFFF9D9D), fontSize = 10.sp, maxLines = 2)
                         LinearProgressIndicator(progress = { d.progress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Blue)
                     }
-                    IconButton(onClick = { onCancel(d.workId) }) { Icon(Icons.Default.Close, "Cancel", tint = Muted) }
+                    if (d.status == "completed") IconButton(onClick = { onPlay(d) }) { Icon(Icons.Default.PlayArrow, "Play offline", tint = Blue) }
+                    if (d.status in listOf("failed", "paused", "unsupported")) IconButton(onClick = { onRetry(d) }) { Icon(Icons.Default.Refresh, "Retry", tint = Blue) }
+                    IconButton(onClick = { onCancel(d.workId) }) { Icon(Icons.Default.Close, "Remove", tint = Muted) }
                 }
             }
         }
