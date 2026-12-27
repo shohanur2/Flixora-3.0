@@ -192,8 +192,15 @@ class MovieBoxApi(context: Context) {
         val cookieParts = cookieJar.loadForRequest(parsed).map { "${it.name}=${it.value}" }.toMutableList()
         val signCookie = stream?.optString("signCookie").orEmpty()
         if (signCookie.isNotBlank()) cookieParts.add("signCookie=$signCookie")
+        val nativeHeaders = stream?.optJSONObject("headers") ?: JSONObject()
         return buildMap {
-            put("User-Agent", userAgent)
+            put("User-Agent", nativeHeaders.optString("User-Agent").ifBlank { userAgent })
+            val keys = nativeHeaders.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = nativeHeaders.optString(key)
+                if (key.isNotBlank() && value.isNotBlank()) put(key, value)
+            }
             if (cookieParts.isNotEmpty()) put("Cookie", cookieParts.distinct().joinToString("; "))
         }
     }
