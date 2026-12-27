@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,7 +30,34 @@ import android.util.Base64
 class MovieBoxApi(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("moviebox_session", Context.MODE_PRIVATE)
+    private val cookieCache = mutableMapOf<String, List<Cookie>>()
+    private val cookieJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            synchronized(cookieCache) {
+                val old = cookieCache[url.host].orEmpty().filterNot { existing ->
+                    cookies.any { it.name == existing.name && it.path == existing.path }
+                }
+                val merged = old + cookies
+                cookieCache[url.host] = merged
+                prefs.edit().putString("cookies_${url.host}", JSONArray().apply {
+                    merged.forEach { put(it.toString()) }
+                }.toString()).apply()
+            }
+        }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(cookieCache) {
+            val cached = cookieCache[url.host] ?: run {
+                val stored = JSONArray(prefs.getString("cookies_${url.host}", "[]"))
+                val parsed = buildList {
+                    for (i in 0 until stored.length()) Cookie.parse(url, stored.optString(i))?.let { add(it) }
+                }
+                cookieCache[url.host] = parsed
+                parsed
+            }
+            cached.filter { it.matches(url) }
+        }
+    }
     private val http = OkHttpClient.Builder()
+        .cookieJar(cookieJar)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
@@ -119,6 +148,17 @@ class MovieBoxApi(context: Context) {
 
     private fun md5(value: String): String = md5(value.toByteArray(Charsets.UTF_8))
     private fun md5(value: ByteArray): String = MessageDigest.getInstance("MD5").digest(value).joinToString("") { "%02x".format(it) }
+
+    fun mediaHeaders(url: String, stream: JSONObject? = null): Map<String, String> {
+        val parsed = url.toHttpUrl()
+        val cookieParts = cookieJar.loadForRequest(parsed).map { "${it.name}=${it.value}" }.toMutableList()
+        val signCookie = stream?.optString("signCookie").orEmpty()
+        if (signCookie.isNotBlank()) cookieParts.add("signCookie=$signCookie")
+        return buildMap {
+            put("User-Agent", userAgent)
+            if (cookieParts.isNotEmpty()) put("Cookie", cookieParts.distinct().joinToString("; "))
+        }
+    }
 
     suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?host=api.inmoviebox.com&page=1&pageSize=30&tabId=$tabId")
     suspend fun trending(page: Int = 1): JSONObject = post("/wefeed-mobile-bff/subject-api/trending/v2", JSONObject().put("page", page).put("perPage", 20))
