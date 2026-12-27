@@ -5,6 +5,8 @@ import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -80,7 +82,7 @@ class MovieBoxApi(context: Context) {
         val url = base + path
         val ts = System.currentTimeMillis().toString()
         val signed = signature(method, url, body, ts)
-        val requestBody = body?.toRequestBody("application/json".toMediaTypeCompat())
+        val requestBody = body?.toRequestBody("application/json".toMediaType())
         val builder = Request.Builder().url(url)
             .header("User-Agent", userAgent)
             .header("Accept", "application/json")
@@ -199,6 +201,5 @@ class MovieBoxApi(context: Context) {
         return streams.distinctBy { it.optString("url") }.sortedByDescending { it.optString("resolutions").toIntOrNull() ?: 0 }
     }
 
-    private fun String.toHttpUrl(): HttpUrl = okhttp3.HttpUrl.get(this)
-    private fun String.toMediaTypeCompat() = okhttp3.MediaType.get(this)
+    
 }
