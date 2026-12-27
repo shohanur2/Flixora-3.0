@@ -5,14 +5,21 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -28,7 +35,7 @@ class PlayerActivity : ComponentActivity() {
         title = intent.getStringExtra(EXTRA_TITLE) ?: "FLIXORA"
         window.decorView.systemUiVisibility =
             (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
         playerView = PlayerView(this).apply {
@@ -37,10 +44,44 @@ class PlayerActivity : ComponentActivity() {
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             keepScreenOn = true
         }
-        setContentView(FrameLayout(this).apply {
+        val root = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        }
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(8, 8, 8, 8)
+            setBackgroundColor(0x99080A10.toInt())
+        }
+        fun menuButton(label: String, action: (Button) -> Unit) {
+            val button = Button(this).apply {
+                text = label
+                textSize = 11f
+                isAllCaps = false
+                setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(0xFF17233B.toInt())
+                setOnClickListener { action(this) }
+            }
+            menu.addView(button, LinearLayout.LayoutParams(-2, -2).apply { setMargins(4, 4, 4, 4) })
+        }
+        menuButton("Speed") { anchor ->
+            PopupMenu(this, anchor).apply {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
+                    menu.add(String.format(java.util.Locale.US, "%.2gx", speed)).setOnMenuItemClickListener {
+                        player?.playbackParameters = PlaybackParameters(speed)
+                        true
+                    }
+                }
+                show()
+            }
+        }
+        menuButton("Audio") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_AUDIO) }
+        menuButton("Subtitles") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_TEXT) }
+        root.addView(menu, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = (8 * resources.displayMetrics.density).toInt()
+            marginEnd = (8 * resources.displayMetrics.density).toInt()
         })
+        setContentView(root)
 
         val url = intent.getStringExtra(EXTRA_URL)
         if (url.isNullOrBlank()) {
@@ -70,23 +111,54 @@ class PlayerActivity : ComponentActivity() {
                     mediaBuilder.setSubtitleConfigurations(listOf(
                         MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitleUrl))
                             .setMimeType(mime).setLanguage(language)
-                            .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()
+                            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
                     ))
                 }
                 exo.setMediaItem(mediaBuilder.build())
                 val resume = getSharedPreferences("playback_resume", MODE_PRIVATE)
                     .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L)
                 if (resume > 5_000L) exo.seekTo(resume)
+                exo.setSeekBackIncrementMs(10_000L)
+                exo.setSeekForwardIncrementMs(10_000L)
                 exo.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
                     }
                 })
-                exo.setSeekBackIncrementMs(10_000L)
-                exo.setSeekForwardIncrementMs(10_000L)
                 exo.prepare()
                 exo.playWhenReady = true
             }
+    }
+
+    private fun showTrackMenu(anchor: View, type: Int) {
+        val exo = player ?: return
+        val popup = PopupMenu(this, anchor)
+        if (type == C.TRACK_TYPE_TEXT) {
+            popup.menu.add("Subtitles off").setOnMenuItemClickListener {
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                true
+            }
+        }
+        val groups = exo.currentTracks.groups.filter { it.type == type }
+        var added = false
+        groups.forEach { group ->
+            for (i in 0 until group.length) {
+                val format = group.getTrackFormat(i)
+                val language = format.language?.takeIf { it.isNotBlank() } ?: "und"
+                val label = format.label?.takeIf { it.isNotBlank() } ?: language
+                popup.menu.add(label).setOnMenuItemClickListener {
+                    val builder = exo.trackSelectionParameters.buildUpon()
+                    if (type == C.TRACK_TYPE_AUDIO) builder.setPreferredAudioLanguage(language)
+                    else builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(language)
+                    exo.trackSelectionParameters = builder.build()
+                    true
+                }
+                added = true
+            }
+        }
+        if (!added) popup.menu.add("No tracks available").isEnabled = false
+        popup.show()
     }
 
     override fun onUserLeaveHint() {
