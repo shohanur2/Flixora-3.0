@@ -123,6 +123,9 @@ class DownloadWorker(context: android.content.Context, params: WorkerParameters)
             if (isStopped) {
                 store.updateDownload(workId, "paused", 0, error = "Download paused")
                 Result.failure()
+            } else if (e is IllegalStateException || e is IllegalArgumentException) {
+                store.updateDownload(workId, "failed", 0, error = e.message ?: "Unsupported media format")
+                Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Unsupported media format")))
             } else {
                 store.updateDownload(workId, "retrying", 0, error = e.message)
                 if (runAttemptCount < 3) Result.retry()
