@@ -143,17 +143,16 @@ class MovieBoxApi(context: Context) {
             if (method == "POST") builder.post(requestBody ?: "{}".toRequestBody("application/json".toMediaType())) else builder.get()
             try {
                 val response = http.newCall(builder.build()).execute()
-                response.use {
-                    val text = response.body?.string().orEmpty()
-                    if (response.code == 407 || response.code == 502 || response.code == 503 || response.code == 504) {
-                        failures += "$host HTTP ${response.code}: ${text.take(100)}"
-                        continue
-                    }
-                    check(response.isSuccessful) { "MovieBox HTTP ${response.code}: ${text.take(180)}" }
-                    activeApiHost = host
-                    prefs.edit().putString("active_api_host", host).apply()
-                    return JSONObject(text)
+                val status = response.code
+                val text = response.use { it.body?.string().orEmpty() }
+                if (status == 407 || status == 502 || status == 503 || status == 504) {
+                    failures += "$host HTTP $status: ${text.take(100)}"
+                    continue
                 }
+                check(status in 200..299) { "MovieBox HTTP $status: ${text.take(180)}" }
+                activeApiHost = host
+                prefs.edit().putString("active_api_host", host).apply()
+                return JSONObject(text)
             } catch (e: java.net.UnknownHostException) {
                 failures += "$host DNS lookup failed"
             } catch (e: java.io.IOException) {
