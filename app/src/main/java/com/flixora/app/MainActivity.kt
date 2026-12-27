@@ -269,6 +269,14 @@ private fun HomeScreen(
     onCategory: (String) -> Unit, onOpen: (MediaItem) -> Unit, onRefresh: () -> Unit,
     history: List<HistoryEntry>
 ) {
+    val visibleItems = when (category) {
+        "Movies" -> items.filter { it.kind.equals("Movie", true) }
+        "Series" -> items.filter { it.kind.equals("Series", true) }
+        "Anime" -> items.filter { it.kind.equals("Anime", true) }
+        "Bangla" -> items.filter { it.genre.contains("Bangla", true) || it.title.contains("Bangla", true) }
+        "Action", "Drama" -> items.filter { it.genre.contains(category, true) }
+        else -> items
+    }
     Column(modifier.fillMaxSize().background(Bg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Navy), contentAlignment = Alignment.Center) {
@@ -289,10 +297,10 @@ private fun HomeScreen(
         }
         when {
             loading && items.isEmpty() -> LoadingState("Connecting to live catalogue…")
-            items.isEmpty() -> EmptyState(error.ifBlank { "No live titles available." }, "Retry by tapping refresh")
+            visibleItems.isEmpty() -> EmptyState(if (error.isNotBlank()) error else "No titles in this category.", "Choose another category or refresh")
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 item {
-                    val hero = items.first()
+                    val hero = visibleItems.first()
                     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(340.dp).clip(RoundedCornerShape(26.dp)).background(Navy)) {
                         if (hero.posterUrl.isNotBlank()) AsyncImage(hero.posterUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE050810)))))
@@ -310,9 +318,9 @@ private fun HomeScreen(
                     SectionTitle("Continue Watching", "Your playback history")
                     PosterRow(history.map { it.item }, onOpen)
                 }
-                item { SectionTitle("Latest & Trending", "Live MovieBox catalogue"); PosterRow(items.take(12), onOpen) }
-                item { SectionTitle("Popular Movies", null); PosterRow(items.filter { it.kind == "Movie" }.ifEmpty { items }.take(12), onOpen) }
-                item { SectionTitle("Popular Series", null); PosterRow(items.filter { it.kind != "Movie" }.take(12), onOpen) }
+                item { SectionTitle("Latest & Trending", "Live MovieBox catalogue"); PosterRow(visibleItems.take(12), onOpen) }
+                item { SectionTitle("Popular Movies", null); PosterRow(visibleItems.filter { it.kind == "Movie" }.take(12), onOpen) }
+                item { SectionTitle("Popular Series", null); PosterRow(visibleItems.filter { it.kind != "Movie" }.take(12), onOpen) }
             }
         }
     }
