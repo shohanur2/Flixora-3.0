@@ -217,7 +217,9 @@ private fun CineNovaApp() {
                     runCatching { DownloadManager.cancel(context, java.util.UUID.fromString(id)) }
                     downloadItems.firstOrNull { it.workId == id }?.localPath?.let { path ->
                         val file = File(path)
-                        if (file.isDirectory) file.deleteRecursively() else file.delete()
+                        if (file.isDirectory) file.deleteRecursively()
+                        else if (file.extension.equals("m3u8", true)) file.parentFile?.deleteRecursively()
+                        else file.delete()
                     }
                     repo.store.removeDownload(id)
                     refreshLibrary()
