@@ -35,8 +35,9 @@ class MovieBoxRepository(context: Context) {
                 val title = firstString(value, "title", "name", "subjectName")
                 if (id.isNotBlank() && title.isNotBlank()) {
                     val poster = firstString(value, "cover", "coverUrl", "image", "poster", "thumbnail", "subjectCover")
+                    val backdrop = firstString(value, "landscapeCover", "backdrop", "backdropUrl", "banner", "bannerUrl", "horizontalCover", "coverHorizontal")
                     val kind = when (value.optInt("subjectType", 1)) { 2 -> "Series"; 8 -> "Anime"; else -> "Movie" }
-                    out.putIfAbsent(id, MediaItem(title, kind, firstString(value, "releaseDate", "year"), firstString(value, "genre", "category"), poster, id, firstString(value, "description", "introduction", "overview")))
+                    out.putIfAbsent(id, MediaItem(title, kind, firstString(value, "releaseDate", "year"), firstString(value, "genre", "category"), poster, id, firstString(value, "description", "introduction", "overview"), backdropUrl = backdrop))
                 }
                 val keys = value.keys()
                 while (keys.hasNext()) collectSubjects(value.opt(keys.next()), out)
