@@ -61,6 +61,10 @@ class DownloadWorker(context: android.content.Context, params: WorkerParameters)
             val extensionHint = url.substringBefore('?').substringAfterLast('.', "").lowercase()
             val targetExtension = if (extensionHint == "mp4") "mp4" else "media"
             val target = File(directory, "$safeName-$stableKey.$targetExtension")
+            if (target.exists() && target.length() > 0) {
+                store.updateDownload(workId, "completed", 100, target.absolutePath)
+                return@withContext Result.success(workDataOf(KEY_FILE_PATH to target.absolutePath, KEY_DOWNLOADED to target.length(), KEY_PROGRESS to 100))
+            }
             val partial = File(directory, "$safeName-$stableKey.part")
             val offset = if (partial.exists()) partial.length() else 0L
             val request = Request.Builder().url(url).apply {
@@ -70,8 +74,13 @@ class DownloadWorker(context: android.content.Context, params: WorkerParameters)
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    store.updateDownload(workId, "failed", 0, error = "HTTP ${response.code}")
-                    return@withContext Result.retry()
+                    val message = "HTTP ${response.code}"
+                    if (runAttemptCount < 3) {
+                        store.updateDownload(workId, "retrying", 0, error = message)
+                        return@withContext Result.retry()
+                    }
+                    store.updateDownload(workId, "failed", 0, error = message)
+                    return@withContext Result.failure(workDataOf(KEY_ERROR to message))
                 }
                 val contentType = response.header("Content-Type").orEmpty()
                 if (contentType.contains("mpegurl", true)) {
