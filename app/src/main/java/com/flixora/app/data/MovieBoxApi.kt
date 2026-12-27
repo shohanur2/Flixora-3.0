@@ -17,6 +17,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -57,6 +58,8 @@ class MovieBoxApi(context: Context) {
         }
     }
     private val http = OkHttpClient.Builder()
+        // Bypass any device/Wi-Fi configured HTTP proxy; MovieBox is contacted directly.
+        .proxy(Proxy.NO_PROXY)
         .cookieJar(cookieJar)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
