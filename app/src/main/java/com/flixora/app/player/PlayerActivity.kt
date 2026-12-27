@@ -172,8 +172,7 @@ class PlayerActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         val headers = intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String> ?: hashMapOf()
         val userAgent = headers.remove("User-Agent") ?: "FLIXORA/3.0 Android"
-        val httpFactory = OkHttpDataSource.Factory(OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build())
-            .setAllowCrossProtocolRedirects(true)
+        val httpFactory = OkHttpDataSource.Factory(OkHttpClient.Builder().proxy(Proxy.NO_PROXY).followRedirects(true).followSslRedirects(true).build())
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(headers)
         val dataSource = DefaultDataSource.Factory(this, httpFactory)
