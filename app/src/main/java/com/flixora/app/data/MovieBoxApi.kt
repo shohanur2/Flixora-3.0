@@ -129,7 +129,7 @@ class MovieBoxApi(context: Context) {
         else "/wefeed-mobile-bff/subject-api/resource?subjectId=$subjectId&page=1&perPage=30"
         return get(path)
     }
-    suspend fun subtitles(subjectId: String, season: Int? = null, episode: Int? = null): List<JSONObject> {
+    suspend fun subtitles(subjectId: String, season: Int? = null, episode: Int? = null, query: String? = null): List<JSONObject> {
         val catalogue = resources(subjectId, season, episode).optJSONObject("data")?.optJSONArray("list") ?: JSONArray()
         val result = linkedMapOf<String, JSONObject>()
         for (i in 0 until catalogue.length()) {
@@ -141,6 +141,25 @@ class MovieBoxApi(context: Context) {
                 for (j in 0 until caps.length()) caps.optJSONObject(j)?.let { cap ->
                     val language = cap.optString("lan")
                     if (language.isNotBlank() && !result.containsKey(language)) result[language] = JSONObject(cap.toString()).put("resourceId", rid)
+                }
+            }
+        }
+        if (!query.isNullOrBlank()) {
+            val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+            runCatching { get("/wefeed-mobile-bff/subject-api/subtitle-search?q=$encoded") }.getOrNull()?.let { search ->
+                val data = search.optJSONObject("data")
+                val candidates = data?.optJSONArray("list") ?: data?.optJSONArray("subtitles") ?: data?.optJSONArray("items") ?: JSONArray()
+                for (i in 0 until candidates.length()) {
+                    val candidate = candidates.optJSONObject(i) ?: continue
+                    val url = candidate.optString("url", candidate.optString("downloadUrl"))
+                    val language = candidate.optString("lan", candidate.optString("language", "und"))
+                    if (url.startsWith("https://") && !result.containsKey(language)) {
+                        result[language] = JSONObject()
+                            .put("lan", language)
+                            .put("lanName", candidate.optString("lanName", candidate.optString("languageName", language)))
+                            .put("url", url)
+                            .put("id", candidate.optString("id"))
+                    }
                 }
             }
         }
