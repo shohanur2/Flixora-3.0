@@ -1,10 +1,12 @@
 package com.flixora.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,139 +21,474 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
-import com.flixora.app.data.MediaItem
+import com.flixora.app.data.*
+import com.flixora.app.download.DownloadManager
+import com.flixora.app.player.PlayerEngine
 import com.flixora.app.ui.FlixoraTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
-private val Bg=Color(0xFF080A10)
-private val Panel=Color(0xFF111827)
-private val Navy=Color(0xFF17233B)
-private val Blue=Color(0xFF65B8F2)
-private val Muted=Color(0xFF9AA5B5)
+private val Bg = Color(0xFF080A10)
+private val Panel = Color(0xFF111827)
+private val Navy = Color(0xFF17233B)
+private val Blue = Color(0xFF65B8F2)
+private val Muted = Color(0xFF9AA5B5)
 
-class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
-  window.statusBarColor=android.graphics.Color.rgb(8,10,16);window.navigationBarColor=android.graphics.Color.rgb(8,10,16)
-  setContent{FlixoraTheme{CineNovaApp()}}
- }
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(8, 10, 16)
+        window.navigationBarColor = android.graphics.Color.rgb(8, 10, 16)
+        setContent { FlixoraTheme { CineNovaApp() } }
+    }
 }
-private val demo=listOf(
- MediaItem("Ramam Raghavam (2026)","Movie","2025","Drama",""),
- MediaItem("Ebenezer (2026)","Movie","2026","Mystery",""),
- MediaItem("Family Full House","Movie","2026","Comedy",""),
- MediaItem("Sacred Jewels","Series","2026","Fantasy","")
-)
-@Composable private fun CineNovaApp(){
- var tab by remember{mutableStateOf("Home")}
- var query by remember{mutableStateOf("")}
- var category by remember{mutableStateOf("Trending")}
- var chosen by remember{mutableStateOf<MediaItem?>(null)}
- Scaffold(containerColor=Bg,bottomBar={
-  NavigationBar(containerColor=Color(0xF20D111A),tonalElevation=0.dp){
-   listOf("Home","Explore","Vault","Me").forEach{t->
-    val icon=when(t){"Home"->Icons.Default.Home;"Explore"->Icons.Default.Explore;"Vault"->Icons.Default.Download;else->Icons.Default.Person}
-    NavigationBarItem(selected=tab==t,onClick={tab=t;chosen=null},icon={Icon(icon,null)},label={Text(t,fontSize=11.sp)},
-     colors=NavigationBarItemDefaults.colors(selectedIconColor=Color.White,selectedTextColor=Color.White,indicatorColor=Color(0xFF26364F),unselectedIconColor=Muted,unselectedTextColor=Muted))
-   }
-  }
- }){pad->
-  when{
-   chosen!=null->Detail(chosen!!){chosen=null}
-   tab=="Home"->Home(Modifier.padding(pad),query,{query=it},category,{category=it}){chosen=it}
-   tab=="Explore"->Explore(Modifier.padding(pad),query,{query=it}){chosen=it}
-   tab=="Vault"->Simple(Modifier.padding(pad),"Vault","Your saved titles and downloads will appear here.")
-   else->Simple(Modifier.padding(pad),"Me","Profile and app settings")
-  }
- }
+
+@Composable
+private fun CineNovaApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = remember { MovieBoxRepository(context) }
+    var tab by remember { mutableStateOf("Home") }
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Trending") }
+    var selected by remember { mutableStateOf<MediaItem?>(null) }
+    var homeItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var searchItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var savedItems by remember { mutableStateOf(repo.store.saved()) }
+    var historyItems by remember { mutableStateOf(repo.store.history()) }
+    var downloadItems by remember { mutableStateOf(repo.store.downloads()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
+    var seasonData by remember { mutableStateOf<JSONObject?>(null) }
+    var season by remember { mutableIntStateOf(1) }
+    var episode by remember { mutableIntStateOf(1) }
+    var streamOptions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var subtitleOptions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var showSourcePicker by remember { mutableStateOf(false) }
+    var busyPlayback by remember { mutableStateOf(false) }
+    var selectedSubtitle by remember { mutableIntStateOf(0) }
+
+    fun refreshLibrary() {
+        savedItems = repo.store.saved()
+        historyItems = repo.store.history()
+        downloadItems = repo.store.downloads()
+    }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        runCatching { repo.home() }
+            .onSuccess { homeItems = it; error = if (it.isEmpty()) "No titles returned by the content service." else "" }
+            .onFailure { error = it.message ?: "Unable to load live catalogue." }
+        loading = false
+    }
+
+    LaunchedEffect(query, tab) {
+        if (tab == "Explore" && query.trim().length >= 2) {
+            delay(450)
+            loading = true
+            runCatching { repo.search(query.trim()) }
+                .onSuccess { searchItems = it; error = "" }
+                .onFailure { error = it.message ?: "Search failed." }
+            loading = false
+        } else if (query.isBlank()) searchItems = emptyList()
+    }
+
+    LaunchedEffect(selected?.id) {
+        detail = null
+        seasonData = null
+        if (selected != null) {
+            loading = true
+            runCatching { repo.details(selected!!.id) }
+                .onSuccess { detail = it.optJSONObject("data") ?: it }
+                .onFailure { error = it.message ?: "Could not load title details." }
+            runCatching { repo.seasons(selected!!.id) }
+                .onSuccess { seasonData = it.optJSONObject("data") ?: it }
+            loading = false
+        }
+    }
+
+    Scaffold(
+        containerColor = Bg,
+        bottomBar = {
+            if (selected == null) NavigationBar(containerColor = Color(0xF20D111A), tonalElevation = 0.dp) {
+                listOf("Home", "Explore", "Vault", "Me").forEach { t ->
+                    val icon = when (t) {
+                        "Home" -> Icons.Default.Home
+                        "Explore" -> Icons.Default.Explore
+                        "Vault" -> Icons.Default.Bookmark
+                        else -> Icons.Default.Person
+                    }
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { tab = t; selected = null; error = ""; refreshLibrary() },
+                        icon = { Icon(icon, null) },
+                        label = { Text(t, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White, selectedTextColor = Color.White,
+                            indicatorColor = Color(0xFF26364F), unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
+                        )
+                    )
+                }
+            }
+        }
+    ) { pad ->
+        when {
+            selected != null -> DetailScreen(
+                item = selected!!, detail = detail, seasonData = seasonData,
+                season = season, episode = episode,
+                onSeason = { season = it; episode = 1 },
+                onEpisode = { episode = it },
+                saved = repo.store.isSaved(selected!!.id),
+                onSave = {
+                    if (repo.store.isSaved(selected!!.id)) repo.store.unsave(selected!!.id) else repo.store.save(selected!!)
+                    refreshLibrary()
+                },
+                loading = loading,
+                onBack = { selected = null; refreshLibrary() },
+                onPlay = {
+                    val item = selected!!
+                    scope.launch {
+                        busyPlayback = true
+                        error = ""
+                        runCatching {
+                            streamOptions = repo.streams(item.id, if (item.kind == "Movie") 0 else season, if (item.kind == "Movie") 0 else episode)
+                            subtitleOptions = repo.subtitles(item.id, if (item.kind == "Movie") null else season, if (item.kind == "Movie") null else episode)
+                        }.onSuccess {
+                            if (streamOptions.isEmpty()) error = "No playable source was returned for this title or episode."
+                            else { selectedSubtitle = subtitleOptions.indexOfFirst { s -> s.optString("lan") == "en" }.let { if (it < 0) 0 else it }; showSourcePicker = true }
+                        }.onFailure { error = it.message ?: "Could not resolve playback resources." }
+                        busyPlayback = false
+                    }
+                },
+                onDownload = { stream ->
+                    val url = stream.optString("url")
+                    if (!url.endsWith(".mp4", true) && !url.contains(".mp4?")) {
+                        Toast.makeText(context, "This source is not a direct MP4 download yet.", Toast.LENGTH_LONG).show()
+                    } else runCatching {
+                        val id = DownloadManager.enqueue(context, selected!!.title, url).toString()
+                        repo.store.addDownload(id, selected!!, url)
+                        refreshLibrary()
+                        Toast.makeText(context, "Download queued", Toast.LENGTH_SHORT).show()
+                    }.onFailure { Toast.makeText(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show() }
+                },
+                busyPlayback = busyPlayback,
+                error = error
+            )
+            tab == "Home" -> HomeScreen(
+                Modifier.padding(pad), homeItems, loading, error, category,
+                onCategory = { category = it }, onOpen = { selected = it; season = 1; episode = 1 },
+                onRefresh = { scope.launch { loading = true; runCatching { repo.home() }.onSuccess { homeItems = it }.onFailure { error = it.message ?: "Refresh failed" }; loading = false } },
+                history = historyItems
+            )
+            tab == "Explore" -> ExploreScreen(
+                Modifier.padding(pad), query, { query = it }, searchItems, loading, error,
+                onOpen = { selected = it; season = 1; episode = 1 }
+            )
+            tab == "Vault" -> VaultScreen(
+                Modifier.padding(pad), savedItems, downloadItems,
+                onOpen = { selected = it; season = 1; episode = 1 },
+                onCancel = { id -> runCatching { DownloadManager.cancel(context, java.util.UUID.fromString(id)) }; repo.store.removeDownload(id); refreshLibrary() }
+            )
+            else -> ProfileScreen(Modifier.padding(pad), historyItems, onOpen = { selected = it; season = 1; episode = 1 })
+        }
+    }
+
+    if (showSourcePicker && selected != null) {
+        AlertDialog(
+            onDismissRequest = { showSourcePicker = false },
+            containerColor = Panel,
+            title = { Text("Playback options", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+                    Text("Choose quality", color = Blue, fontWeight = FontWeight.Bold)
+                    streamOptions.forEach { stream ->
+                        val quality = stream.optString("resolutions", stream.optString("resolution", "Auto"))
+                        TextButton(onClick = {
+                            showSourcePicker = false
+                            val sub = subtitleOptions.getOrNull(selectedSubtitle)
+                            val track = if (sub == null) emptyList() else listOf(SubtitleTrack(
+                                sub.optString("lanName", sub.optString("lan", "Unknown")),
+                                sub.optString("url"), if (sub.optString("url").substringBefore("?").endsWith(".vtt", true)) "vtt" else "srt"
+                            ))
+                            val resource = PlaybackResource("moviebox", "MovieBox", quality, stream.optString("url"), subtitles = track)
+                            PlayerEngine.launch(context, resource, selected!!.title, selected!!, if (selected!!.kind == "Movie") 0 else season, if (selected!!.kind == "Movie") 0 else episode)
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.PlayArrow, null, tint = Blue)
+                            Text("  $quality  •  \${stream.optString("format", "video")}", color = Color.White)
+                        }
+                    }
+                    if (subtitleOptions.isNotEmpty()) {
+                        Divider(color = Color(0xFF34435D), modifier = Modifier.padding(vertical = 8.dp))
+                        Text("Subtitles", color = Blue, fontWeight = FontWeight.Bold)
+                        subtitleOptions.forEachIndexed { index, subtitle ->
+                            Row(Modifier.fillMaxWidth().clickable { selectedSubtitle = index }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = selectedSubtitle == index, onClick = { selectedSubtitle = index }, colors = RadioButtonDefaults.colors(selectedColor = Blue))
+                                Text(subtitle.optString("lanName", subtitle.optString("lan", "Subtitle")), color = Color.White)
+                            }
+                        }
+                    } else Text("No external subtitles found for this source.", color = Muted)
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = { streamOptions.firstOrNull()?.let { stream ->
+                        val url = stream.optString("url")
+                        if (url.endsWith(".mp4", true) || url.contains(".mp4?")) {
+                            val work = DownloadManager.enqueue(context, selected!!.title, url).toString()
+                            repo.store.addDownload(work, selected!!, url); refreshLibrary()
+                            Toast.makeText(context, "Download queued", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(context, "Only direct MP4 download is enabled in this preview.", Toast.LENGTH_LONG).show()
+                    } }) { Icon(Icons.Default.Download, null, tint = Blue); Text("  Download selected source", color = Color.White) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSourcePicker = false }) { Text("Close", color = Blue) } }
+        )
+    }
 }
-@Composable private fun Home(modifier:Modifier,q:String,onQ:(String)->Unit,cat:String,onCat:(String)->Unit,open:(MediaItem)->Unit){
- Column(modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())){
-  Row(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-   Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Navy),contentAlignment=Alignment.Center){Text("N",color=Blue,fontSize=29.sp,fontWeight=FontWeight.Black)}
-   Spacer(Modifier.width(12.dp))
-   OutlinedTextField(q,onQ,Modifier.weight(1f).height(56.dp),placeholder={Text("Search movies, series, anime, drama...",color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)},trailingIcon={Icon(Icons.Default.Search,null,tint=Color.White)},singleLine=true,shape=RoundedCornerShape(30.dp),colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Blue,unfocusedBorderColor=Color(0xFF34435D),focusedTextColor=Color.White,unfocusedTextColor=Color.White,focusedContainerColor=Navy,unfocusedContainerColor=Navy,cursorColor=Blue))
-  }
-  LazyRow(contentPadding=PaddingValues(horizontal=22.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-   items(listOf("Trending","Bangla","Movies","Series","Anime","Drama","Action")){c->
-    FilterChip(selected=cat==c,onClick={onCat(c)},label={Text(c,fontWeight=FontWeight.SemiBold)},shape=RoundedCornerShape(24.dp),
-     colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Color(0xFFF4F5F8),selectedLabelColor=Color(0xFF111827),containerColor=Navy,labelColor=Color(0xFFD5DCE7)))
-   }
-  }
-  Spacer(Modifier.height(16.dp))
-  Featured{open(demo[0])}
-  Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.Center){repeat(8){i->Box(Modifier.padding(horizontal=4.dp).size(if(i==0)28.dp else 9.dp,8.dp).clip(CircleShape).background(if(i==0)Color.White else Color(0xFF424650)))}}
-  Heading("Latest Releases","Released in the last 7 days")
-  Posters(demo,open,true)
-  Spacer(Modifier.height(18.dp))
-  ContinueCard{open(demo[0])}
-  Spacer(Modifier.height(24.dp))
-  Heading("Trending Movies",null)
-  Posters(demo.reversed(),open)
-  Spacer(Modifier.height(18.dp))
-  Heading("Popular Series",null)
-  Posters(demo.filter{it.kind=="Series"}+demo.take(2),open)
-  Spacer(Modifier.height(30.dp))
- }
+
+@Composable
+private fun HomeScreen(
+    modifier: Modifier, items: List<MediaItem>, loading: Boolean, error: String, category: String,
+    onCategory: (String) -> Unit, onOpen: (MediaItem) -> Unit, onRefresh: () -> Unit,
+    history: List<HistoryEntry>
+) {
+    Column(modifier.fillMaxSize().background(Bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Navy), contentAlignment = Alignment.Center) {
+                Text("N", color = Blue, fontSize = 29.sp, fontWeight = FontWeight.Black)
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("CineNova", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Discover something great", color = Muted, fontSize = 12.sp)
+            }
+            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Refresh", tint = Blue) }
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(listOf("Trending", "Movies", "Series", "Anime", "Bangla", "Action", "Drama")) { c ->
+                FilterChip(selected = category == c, onClick = { onCategory(c) }, label = { Text(c) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color.White, selectedLabelColor = Bg, containerColor = Navy, labelColor = Color.White),
+                    shape = RoundedCornerShape(24.dp))
+            }
+        }
+        when {
+            loading && items.isEmpty() -> LoadingState("Connecting to live catalogue…")
+            items.isEmpty() -> EmptyState(error.ifBlank { "No live titles available." }, "Retry by tapping refresh")
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                item {
+                    val hero = items.first()
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(340.dp).clip(RoundedCornerShape(26.dp)).background(Navy)) {
+                        if (hero.posterUrl.isNotBlank()) AsyncImage(hero.posterUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE050810)))))
+                        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                            Text("FEATURED", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            Text(hero.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text("\${hero.year}  •  \${hero.kind}", color = Color(0xFFD5DCE7), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                            Button(onClick = { onOpen(hero) }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = RoundedCornerShape(24.dp)) {
+                                Icon(Icons.Default.PlayArrow, null); Text("  View details")
+                            }
+                        }
+                    }
+                }
+                if (history.isNotEmpty()) item {
+                    SectionTitle("Continue Watching", "Your playback history")
+                    PosterRow(history.map { it.item }, onOpen)
+                }
+                item { SectionTitle("Latest & Trending", "Live MovieBox catalogue"); PosterRow(items.take(12), onOpen) }
+                item { SectionTitle("Popular Movies", null); PosterRow(items.filter { it.kind == "Movie" }.ifEmpty { items }.take(12), onOpen) }
+                item { SectionTitle("Popular Series", null); PosterRow(items.filter { it.kind != "Movie" }.take(12), onOpen) }
+            }
+        }
+    }
 }
-@Composable private fun Featured(onPlay:()->Unit){
- Box(Modifier.fillMaxWidth().padding(horizontal=22.dp).height(390.dp).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xFF76603C),Color(0xFF252B38),Color(0xFF090C13))))){
-  Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0x22000000),Color(0xAA000000)))))
-  Surface(Modifier.align(Alignment.TopStart).padding(20.dp),color=Color(0xBB171B22),shape=RoundedCornerShape(20.dp)){Text("●  FEATURED",Modifier.padding(horizontal=13.dp,vertical=7.dp),color=Color.White,fontSize=12.sp,letterSpacing=1.5.sp)}
-  Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)){
-   Text("King",color=Color.White,fontSize=38.sp,fontWeight=FontWeight.Bold)
-   Text("★ 7.0     2026 • Action",color=Color(0xFFE1E4E9),fontSize=16.sp,modifier=Modifier.padding(top=6.dp,bottom=18.dp))
-   Row(verticalAlignment=Alignment.CenterVertically){
-    Button(onClick=onPlay,modifier=Modifier.weight(1f).height(58.dp),shape=RoundedCornerShape(32.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFF4F5F8),contentColor=Color(0xFF10131A))){Icon(Icons.Default.PlayArrow,null);Text("  Watch Now",fontSize=18.sp,fontWeight=FontWeight.SemiBold)}
-    Spacer(Modifier.width(12.dp))
-    IconButton(onClick=onPlay,modifier=Modifier.size(58.dp).border(1.dp,Color(0xFF9AA2AF),CircleShape)){Icon(Icons.Default.BookmarkBorder,null,tint=Color.White)}
-   }
-  }
- }
+
+@Composable
+private fun ExploreScreen(modifier: Modifier, query: String, onQuery: (String) -> Unit, results: List<MediaItem>, loading: Boolean, error: String, onOpen: (MediaItem) -> Unit) {
+    Column(modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp)) {
+        Text("Explore", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
+        OutlinedTextField(value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            placeholder = { Text("Search movies, series, anime…", color = Muted) }, leadingIcon = { Icon(Icons.Default.Search, null, tint = Blue) },
+            singleLine = true, shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF34435D), focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Blue))
+        when {
+            loading -> LoadingState("Searching MovieBox…")
+            query.length < 2 -> EmptyState("Search the live catalogue", "Enter at least two characters")
+            results.isEmpty() -> EmptyState(error.ifBlank { "No matching titles found." }, "Try another title")
+            else -> LazyColumn(contentPadding = PaddingValues(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(results) { item -> MediaListRow(item, onClick = { onOpen(item) }) }
+            }
+        }
+    }
 }
-@Composable private fun Heading(title:String,sub:String?){
- Row(Modifier.fillMaxWidth().padding(horizontal=22.dp),verticalAlignment=Alignment.CenterVertically){
-  Box(Modifier.width(5.dp).height(34.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF73C7FF),Color(0xFFDB5C78)))))
-  Column(Modifier.padding(start=11.dp).weight(1f)){Text(title,color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold);if(sub!=null)Text(sub,color=Muted,fontSize=13.sp)}
-  Text("All  ›",color=Color(0xFFDCE4F0),modifier=Modifier.clip(RoundedCornerShape(22.dp)).background(Navy).clickable{}.padding(horizontal=14.dp,vertical=9.dp))
- }
- Spacer(Modifier.height(13.dp))
+
+@Composable
+private fun DetailScreen(
+    item: MediaItem, detail: JSONObject?, seasonData: JSONObject?, season: Int, episode: Int,
+    onSeason: (Int) -> Unit, onEpisode: (Int) -> Unit, saved: Boolean, onSave: () -> Unit,
+    loading: Boolean, onBack: () -> Unit, onPlay: () -> Unit, onDownload: (JSONObject) -> Unit,
+    busyPlayback: Boolean, error: String
+) {
+    val data = detail ?: JSONObject()
+    val title = data.optString("title", item.title)
+    val poster = jsonString(data, "cover", "coverUrl", "image", "poster", "subjectCover").ifBlank { item.posterUrl }
+    val description = jsonString(data, "description", "introduction", "overview", "content").ifBlank { item.overview }
+    val seasons = seasonData?.optJSONArray("seasons") ?: seasonData?.optJSONArray("list") ?: JSONArray()
+    val selectedSeason = (0 until seasons.length()).mapNotNull { seasons.optJSONObject(it) }.firstOrNull { it.optInt("se", it.optInt("season", 0)) == season }
+    val maxEpisodes = selectedSeason?.optInt("maxEp", selectedSeason.optInt("episodeCount", 1))?.coerceAtLeast(1) ?: 1
+    Column(Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
+            Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton(onClick = onSave) { Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Save", tint = Blue) }
+        }
+        Box(Modifier.fillMaxWidth().height(310.dp).padding(horizontal = 18.dp).clip(RoundedCornerShape(24.dp)).background(Navy)) {
+            if (poster.isNotBlank()) AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE9080A10)))))
+            Text("MOVIEBOX", Modifier.align(Alignment.BottomStart).padding(18.dp), color = Blue, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        }
+        Column(Modifier.padding(20.dp)) {
+            Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("\${jsonString(data, "releaseDate", "year").ifBlank { item.year }}  •  \${item.kind}  •  \${jsonString(data, "genre", "category").ifBlank { item.genre }}",
+                color = Muted, modifier = Modifier.padding(top = 7.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onPlay, enabled = !busyPlayback && !loading, modifier = Modifier.weight(1f).height(54.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Bg), shape = RoundedCornerShape(28.dp)) {
+                    if (busyPlayback) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.PlayArrow, null)
+                    Text("  Watch Now", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onSave, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(28.dp)) {
+                    Icon(if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null, tint = Blue)
+                }
+            }
+            if (item.kind != "Movie" && seasons.length() > 0) {
+                Text("Seasons", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items((0 until seasons.length()).mapNotNull { seasons.optJSONObject(it) }) { s ->
+                        val n = s.optInt("se", s.optInt("season", 1))
+                        FilterChip(selected = season == n, onClick = { onSeason(n) }, label = { Text("Season $n") })
+                    }
+                }
+                Text("Episode", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    items((1..maxEpisodes).toList()) { ep ->
+                        FilterChip(selected = episode == ep, onClick = { onEpisode(ep) }, label = { Text("EP $ep") })
+                    }
+                }
+            }
+            Text("Overview", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 24.dp))
+            Text(description.ifBlank { "No synopsis was supplied by the content provider." }, color = Muted, lineHeight = 22.sp, modifier = Modifier.padding(top = 8.dp))
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp), color = Blue)
+            if (error.isNotBlank()) Text(error, color = Color(0xFFFF9D9D), modifier = Modifier.padding(top = 12.dp))
+        }
+    }
 }
-@Composable private fun Posters(items:List<MediaItem>,open:(MediaItem)->Unit,isNew:Boolean=false){
- LazyRow(contentPadding=PaddingValues(horizontal=22.dp),horizontalArrangement=Arrangement.spacedBy(13.dp)){
-  items(items){m->Column(Modifier.width(145.dp).clickable{open(m)}){
-   Box(Modifier.fillMaxWidth().height(218.dp).clip(RoundedCornerShape(19.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34415A),Color(0xFF141B29))))){
-    if(m.posterUrl.isNotBlank())AsyncImage(m.posterUrl,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) else Icon(Icons.Default.Movie,null,tint=Color(0xFF8794A9),modifier=Modifier.align(Alignment.Center).size(42.dp))
-    if(isNew)Surface(Modifier.align(Alignment.TopStart).padding(8.dp),color=Color(0xD91A202B),shape=RoundedCornerShape(18.dp)){Text("● NEW",Modifier.padding(horizontal=9.dp,vertical=5.dp),color=Color.White,fontSize=11.sp)}
-   }
-   Text(m.title,color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=8.dp))
-   Text(m.year+"   HD",color=Muted,fontSize=12.sp)
-  }}
- }
+
+@Composable
+private fun VaultScreen(modifier: Modifier, saved: List<MediaItem>, downloads: List<DownloadEntry>, onOpen: (MediaItem) -> Unit, onCancel: (String) -> Unit) {
+    Column(modifier.fillMaxSize().background(Bg).padding(horizontal = 18.dp)) {
+        Text("Vault", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 16.dp))
+        Text("Saved titles", color = Blue, fontWeight = FontWeight.Bold)
+        if (saved.isEmpty()) Text("Your saved titles will appear here.", color = Muted, modifier = Modifier.padding(vertical = 14.dp))
+        else LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 12.dp)) { items(saved) { PosterCard(it, onOpen) } }
+        Divider(color = Color(0xFF26364F), modifier = Modifier.padding(vertical = 12.dp))
+        Text("Downloads", color = Blue, fontWeight = FontWeight.Bold)
+        if (downloads.isEmpty()) Text("No downloads yet.", color = Muted, modifier = Modifier.padding(vertical = 14.dp))
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
+            items(downloads) { d ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Download, null, tint = Blue)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(d.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("\${d.status}  •  \${d.progress}%", color = Muted, fontSize = 12.sp)
+                        LinearProgressIndicator(progress = { d.progress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Blue)
+                    }
+                    IconButton(onClick = { onCancel(d.workId) }) { Icon(Icons.Default.Close, "Cancel", tint = Muted) }
+                }
+            }
+        }
+    }
 }
-@Composable private fun ContinueCard(onClick:()->Unit){
- Column(Modifier.padding(horizontal=22.dp).fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Brush.linearGradient(listOf(Color(0xFF192C51),Color(0xFF101827)))).border(1.dp,Color(0xFF344A70),RoundedCornerShape(27.dp)).padding(17.dp)){
-  Text("▏Continue Watching",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
-  Spacer(Modifier.height(13.dp))
-  Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF0B1425)).clickable{onClick()}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-   Box(Modifier.size(100.dp,76.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF34415A)),contentAlignment=Alignment.Center){Icon(Icons.Default.PlayCircle,null,tint=Color.White,modifier=Modifier.size(36.dp))}
-   Column(Modifier.weight(1f).padding(horizontal=12.dp)){Text("King [Hindi][CAM]",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold,maxLines=1);Text("1h 42m left",color=Blue,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=5.dp));Spacer(Modifier.height(10.dp));Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0xFF354054))){Box(Modifier.fillMaxWidth(.48f).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(Color(0xFFE14D69),Blue))))}}
-   Icon(Icons.Default.PlayCircleFilled,null,tint=Color(0xFFE17D9D),modifier=Modifier.size(45.dp))
-  }
- }
+
+@Composable
+private fun ProfileScreen(modifier: Modifier, history: List<HistoryEntry>, onOpen: (MediaItem) -> Unit) {
+    Column(modifier.fillMaxSize().background(Bg).padding(20.dp)) {
+        Text("Me", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().padding(vertical = 22.dp).clip(RoundedCornerShape(20.dp)).background(Panel).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(54.dp).clip(CircleShape).background(Navy), contentAlignment = Alignment.Center) { Icon(Icons.Default.Person, null, tint = Blue, modifier = Modifier.size(30.dp)) }
+            Column(Modifier.padding(start = 14.dp)) { Text("Guest profile", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text("Flixora 3.0 • Local library", color = Muted, fontSize = 12.sp) }
+        }
+        Text("Watch History", color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        if (history.isEmpty()) Text("Your watch history will appear after playback.", color = Muted, modifier = Modifier.padding(top = 12.dp))
+        else LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(history) { entry ->
+                MediaListRow(entry.item, onClick = { onOpen(entry.item) }, subtitle = "\${(entry.positionMs / 60000)} min watched")
+            }
+        }
+    }
 }
-@Composable private fun Explore(modifier:Modifier,q:String,onQ:(String)->Unit,open:(MediaItem)->Unit){
- Column(modifier.fillMaxSize().background(Bg).padding(20.dp)){Text("Explore",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);OutlinedTextField(q,onQ,Modifier.fillMaxWidth().padding(top=16.dp),placeholder={Text("Search movies, series, anime...")},singleLine=true);Spacer(Modifier.height(20.dp));Posters(demo,open)}
+
+@Composable
+private fun PosterRow(items: List<MediaItem>, onOpen: (MediaItem) -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(items) { PosterCard(it, onOpen) } }
 }
-@Composable private fun Detail(item:MediaItem,back:()->Unit){
- Column(Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())){
-  Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.ArrowBack,"Back",tint=Color.White,modifier=Modifier.clickable{back()});Text(item.title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(start=18.dp))}
-  Box(Modifier.fillMaxWidth().height(300.dp).padding(horizontal=18.dp).clip(RoundedCornerShape(24.dp)).background(Navy),contentAlignment=Alignment.Center){Icon(Icons.Default.Movie,null,tint=Muted,modifier=Modifier.size(65.dp))}
-  Column(Modifier.padding(20.dp)){Text(item.title,color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Bold);Text(item.year+" • "+item.kind+" • "+item.genre,color=Muted,modifier=Modifier.padding(top=7.dp));Button(onClick={},Modifier.fillMaxWidth().padding(top=20.dp).height(54.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFF3F4F7),contentColor=Bg)){Icon(Icons.Default.PlayArrow,null);Text("  Play",fontSize=17.sp)};Text("Overview",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=22.dp));Text(item.overview.ifBlank{"Synopsis and available seasons will load from the content service."},color=Muted,modifier=Modifier.padding(top=8.dp))}
- }
+@Composable
+private fun PosterCard(item: MediaItem, onOpen: (MediaItem) -> Unit) {
+    Column(Modifier.width(138.dp).clickable { onOpen(item) }) {
+        Box(Modifier.fillMaxWidth().height(205.dp).clip(RoundedCornerShape(17.dp)).background(Brush.verticalGradient(listOf(Color(0xFF34415A), Panel)))) {
+            if (item.posterUrl.isNotBlank()) AsyncImage(item.posterUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Icon(Icons.Default.Movie, null, tint = Muted, modifier = Modifier.align(Alignment.Center).size(40.dp))
+        }
+        Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text("\${item.year}  •  \${item.kind}", color = Muted, fontSize = 11.sp)
+    }
 }
-@Composable private fun Simple(modifier:Modifier,title:String,subtitle:String){Column(modifier.fillMaxSize().background(Bg).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Text(title,color=Color.White,fontSize=27.sp,fontWeight=FontWeight.Bold);Text(subtitle,color=Muted,modifier=Modifier.padding(top=10.dp))}}
+@Composable
+private fun MediaListRow(item: MediaItem, onClick: () -> Unit, subtitle: String? = null) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).clickable { onClick() }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(item.posterUrl.ifBlank { null }, null, Modifier.size(72.dp, 94.dp).clip(RoundedCornerShape(11.dp)).background(Navy), contentScale = ContentScale.Crop)
+        Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            Text(subtitle ?: "\${item.year}  •  \${item.kind}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+    }
+}
+@Composable
+private fun SectionTitle(title: String, subtitle: String?) {
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        if (subtitle != null) Text(subtitle, color = Muted, fontSize = 12.sp)
+    }
+}
+@Composable
+private fun LoadingState(message: String) {
+    Column(Modifier.fillMaxWidth().padding(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(color = Blue); Text(message, color = Muted, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.CloudOff, null, tint = Muted, modifier = Modifier.size(40.dp))
+        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+        Text(subtitle, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+    }
+}
+private fun jsonString(obj: JSONObject, vararg keys: String): String {
+    for (key in keys) {
+        val value = obj.opt(key)
+        if (value is String && value.isNotBlank() && value != "null") return value
+        if (value is JSONObject) {
+            val nested = value.optString("url").ifBlank { value.optString("src") }
+            if (nested.isNotBlank()) return nested
+        }
+    }
+    return ""
+}
