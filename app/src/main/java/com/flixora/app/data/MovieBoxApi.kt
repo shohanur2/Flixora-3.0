@@ -117,7 +117,7 @@ class MovieBoxApi(context: Context) {
     private fun md5(value: String): String = md5(value.toByteArray(Charsets.UTF_8))
     private fun md5(value: ByteArray): String = MessageDigest.getInstance("MD5").digest(value).joinToString("") { "%02x".format(it) }
 
-    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-h5api-bff/tab-operating?host=api.inmoviebox.com&page=1&pageSize=30&tabId=$tabId")
+    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?host=api.inmoviebox.com&page=1&pageSize=30&tabId=$tabId")
     suspend fun trending(page: Int = 1): JSONObject = post("/wefeed-mobile-bff/subject-api/trending/v2", JSONObject().put("page", page).put("perPage", 20))
     suspend fun search(query: String, page: Int = 1, type: Int = 0): JSONObject =
         post("/wefeed-mobile-bff/subject-api/search/v2", JSONObject().put("page", page).put("perPage", 20).put("keyword", query).put("type", type))
