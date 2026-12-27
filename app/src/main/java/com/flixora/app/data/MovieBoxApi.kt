@@ -66,7 +66,19 @@ class MovieBoxApi(context: Context) {
         .callTimeout(45, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
-    private val base = "https://api.inmoviebox.com"
+    // Rotate across known MovieBox mobile API gateways on DNS/edge failures.
+    private val apiHosts = listOf(
+        "api.inmoviebox.com",
+        "api.aoneroom.com",
+        "api6.aoneroom.com",
+        "api5.aoneroom.com",
+        "api4.aoneroom.com",
+        "api3.aoneroom.com",
+        "api6sg.aoneroom.com",
+        "api4sg.aoneroom.com"
+    )
+    @Volatile private var activeApiHost = prefs.getString("active_api_host", null)
+        ?.takeIf { it in apiHosts } ?: apiHosts.first()
     private val packageName = "com.community.oneroom"
     private val versionName = "4.0.02"
     private val versionCode = 50020126
@@ -112,25 +124,43 @@ class MovieBoxApi(context: Context) {
     }
 
     private fun send(method: String, path: String, body: String?, token: String?): JSONObject {
-        val url = base + path
-        val ts = System.currentTimeMillis().toString()
-        val signed = signature(method, url, body, ts)
-        val requestBody = body?.toRequestBody("application/json".toMediaType())
-        val builder = Request.Builder().url(url)
-            .header("User-Agent", userAgent)
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json")
-            .header("x-client-token", "$ts,${md5(ts.reversed())}")
-            .header("x-tr-signature", "$ts|2|$signed")
-            .header("x-client-info", clientInfo)
-            .header("x-client-status", "0")
-        if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
-        if (method == "POST") builder.post(requestBody ?: "{}".toRequestBody("application/json".toMediaType())) else builder.get()
-        http.newCall(builder.build()).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            check(response.isSuccessful) { "MovieBox HTTP ${response.code}: ${text.take(180)}" }
-            return JSONObject(text)
+        val orderedHosts = listOf(activeApiHost) + apiHosts.filterNot { it == activeApiHost }
+        val failures = mutableListOf<String>()
+        for (host in orderedHosts) {
+            val url = "https://$host$path"
+            val ts = System.currentTimeMillis().toString()
+            val signed = signature(method, url, body, ts)
+            val requestBody = body?.toRequestBody("application/json".toMediaType())
+            val builder = Request.Builder().url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("x-client-token", "$ts,${md5(ts.reversed())}")
+                .header("x-tr-signature", "$ts|2|$signed")
+                .header("x-client-info", clientInfo)
+                .header("x-client-status", "0")
+            if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
+            if (method == "POST") builder.post(requestBody ?: "{}".toRequestBody("application/json".toMediaType())) else builder.get()
+            try {
+                val response = http.newCall(builder.build()).execute()
+                response.use {
+                    val text = response.body?.string().orEmpty()
+                    if (response.code == 407 || response.code == 502 || response.code == 503 || response.code == 504) {
+                        failures += "$host HTTP ${response.code}: ${text.take(100)}"
+                        continue
+                    }
+                    check(response.isSuccessful) { "MovieBox HTTP ${response.code}: ${text.take(180)}" }
+                    activeApiHost = host
+                    prefs.edit().putString("active_api_host", host).apply()
+                    return JSONObject(text)
+                }
+            } catch (e: java.net.UnknownHostException) {
+                failures += "$host DNS lookup failed"
+            } catch (e: java.io.IOException) {
+                failures += "$host network error: ${e.message.orEmpty().take(100)}"
+            }
         }
+        throw java.io.IOException("All MovieBox gateways failed: " + failures.joinToString("; "))
     }
 
     private fun signature(method: String, fullUrl: String, body: String?, timestamp: String): String {
@@ -163,7 +193,7 @@ class MovieBoxApi(context: Context) {
         }
     }
 
-    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?host=api.inmoviebox.com&page=1&pageSize=30&tabId=$tabId")
+    suspend fun home(tabId: Int = 1): JSONObject = get("/wefeed-mobile-bff/tab-operating?host=$activeApiHost&page=1&pageSize=30&tabId=$tabId")
     suspend fun trending(page: Int = 1): JSONObject = post("/wefeed-mobile-bff/subject-api/trending/v2", JSONObject().put("page", page).put("perPage", 20))
     suspend fun search(query: String, page: Int = 1, type: Int = 0): JSONObject =
         post("/wefeed-mobile-bff/subject-api/search/v2", JSONObject().put("page", page).put("perPage", 20).put("keyword", query).put("type", type))
