@@ -25,6 +25,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        title = intent.getStringExtra(EXTRA_TITLE) ?: "FLIXORA"
         window.decorView.systemUiVisibility =
             (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
@@ -48,38 +49,39 @@ class PlayerActivity : ComponentActivity() {
             return
         }
 
+        @Suppress("DEPRECATION")
         val headers = intent.getSerializableExtra(EXTRA_HEADERS) as? HashMap<String, String> ?: hashMapOf()
+        val userAgent = headers.remove("User-Agent") ?: "FLIXORA/3.0 Android"
         val dataSource = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setUserAgent(headers.remove("User-Agent") ?: "FLIXORA/3.0 Android")
+            .setUserAgent(userAgent)
             .setDefaultRequestProperties(headers)
 
-        val builder = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSource))
-        player = builder.build().also { exo ->
-            playerView.player = exo
-            val mediaBuilder = MediaItem.Builder().setUri(url)
-            val subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL)
-            if (!subtitleUrl.isNullOrBlank()) {
-                val language = intent.getStringExtra(EXTRA_SUBTITLE_LANGUAGE) ?: "und"
-                val mime = if (subtitleUrl.substringBefore('?').endsWith(".vtt", true))
-                    MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
-                mediaBuilder.setSubtitleConfigurations(listOf(
-                    MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitleUrl))
-                        .setMimeType(mime).setLanguage(language).setSelectionFlags(
-                            androidx.media3.common.C.SELECTION_FLAG_DEFAULT
-                        ).build()
-                ))
-            }
-            exo.setMediaItem(mediaBuilder.build())
-            exo.addListener(object : Player.Listener {
-                override fun onPlayerError(error: PlaybackException) {
-                    Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
+            .build().also { exo ->
+                playerView.player = exo
+                val mediaBuilder = MediaItem.Builder().setUri(url)
+                val subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL)
+                if (!subtitleUrl.isNullOrBlank()) {
+                    val language = intent.getStringExtra(EXTRA_SUBTITLE_LANGUAGE) ?: "und"
+                    val mime = if (subtitleUrl.substringBefore('?').endsWith(".vtt", true))
+                        MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
+                    mediaBuilder.setSubtitleConfigurations(listOf(
+                        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitleUrl))
+                            .setMimeType(mime).setLanguage(language)
+                            .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()
+                    ))
                 }
-            })
-            exo.prepare()
-            exo.playWhenReady = true
-        }
+                exo.setMediaItem(mediaBuilder.build())
+                exo.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
+                    }
+                })
+                exo.prepare()
+                exo.playWhenReady = true
+            }
     }
 
     override fun onUserLeaveHint() {
@@ -102,6 +104,7 @@ class PlayerActivity : ComponentActivity() {
     companion object {
         const val EXTRA_URL = "com.flixora.player.URL"
         const val EXTRA_HEADERS = "com.flixora.player.HEADERS"
+        const val EXTRA_TITLE = "com.flixora.player.TITLE"
         const val EXTRA_SUBTITLE_URL = "com.flixora.player.SUBTITLE_URL"
         const val EXTRA_SUBTITLE_LANGUAGE = "com.flixora.player.SUBTITLE_LANGUAGE"
     }
