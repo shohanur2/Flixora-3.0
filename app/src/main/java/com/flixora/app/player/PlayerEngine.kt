@@ -12,11 +12,30 @@ import com.flixora.app.data.PlaybackResource
 
 @UnstableApi
 object PlayerEngine {
- fun create(context:Context):ExoPlayer = ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true))).build()
- fun play(player:ExoPlayer,resource:PlaybackResource) {
-  val item=MediaItem.Builder().setUri(resource.url).apply {
-   resource.subtitles.forEach { s -> addSubtitleConfiguration(MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url)).setMimeType(if(s.format.equals("vtt",true)) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP).setLanguage(s.language).build()) }
-  }.build()
-  player.setMediaItem(item); player.prepare(); player.playWhenReady=true
+ fun create(context: Context): ExoPlayer =
+  ExoPlayer.Builder(context)
+   .setMediaSourceFactory(
+    DefaultMediaSourceFactory(
+     DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+    )
+   ).build()
+
+ fun play(player: ExoPlayer, resource: PlaybackResource) {
+  val subtitleConfigurations = resource.subtitles.map { subtitle ->
+   MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
+    .setMimeType(
+     if (subtitle.format.equals("vtt", true)) MimeTypes.TEXT_VTT
+     else MimeTypes.APPLICATION_SUBRIP
+    )
+    .setLanguage(subtitle.language)
+    .build()
+  }
+  val item = MediaItem.Builder()
+   .setUri(resource.url)
+   .setSubtitleConfigurations(subtitleConfigurations)
+   .build()
+  player.setMediaItem(item)
+  player.prepare()
+  player.playWhenReady = true
  }
 }
