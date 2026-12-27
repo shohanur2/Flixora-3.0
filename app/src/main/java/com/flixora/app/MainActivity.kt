@@ -242,6 +242,7 @@ private fun CineNovaApp() {
                         buildMap { val keys = json.keys(); while (keys.hasNext()) { val key = keys.next(); put(key, json.getString(key)) } }
                     }.getOrDefault(emptyMap())
                     val newId = DownloadManager.enqueue(context, entry.title, entry.url, requestHeaders).toString()
+                    repo.store.removeDownload(entry.workId)
                     repo.store.addDownload(newId, MediaItem(entry.title, "Movie", "", "", "", entry.subjectId), entry.url, requestHeaders)
                     refreshLibrary()
                 }
