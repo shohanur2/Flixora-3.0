@@ -254,7 +254,7 @@ private fun CineNovaApp() {
                     TextButton(onClick = { streamOptions.firstOrNull()?.let { stream ->
                         val url = stream.optString("url")
                         if (url.endsWith(".mp4", true) || url.contains(".mp4?")) {
-                            val work = DownloadManager.enqueue(context, selected!!.title, url).toString()
+                            val work = DownloadManager.enqueue(context, selected!!.title, url, repo.api.mediaHeaders(url, stream)).toString()
                             repo.store.addDownload(work, selected!!, url); refreshLibrary()
                             Toast.makeText(context, "Download queued", Toast.LENGTH_SHORT).show()
                         } else Toast.makeText(context, "Only direct MP4 download is enabled in this preview.", Toast.LENGTH_LONG).show()
