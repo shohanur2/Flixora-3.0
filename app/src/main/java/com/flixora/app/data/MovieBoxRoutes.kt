@@ -1,0 +1,31 @@
+package com.flixora.app.data
+
+/** Route inventory extracted from the reference APK's MovieBox client. */
+object MovieBoxRoutes {
+ const val VISITOR_LOGIN = "/wefeed-mobile-bff/user-api/visitor-login"
+ const val SUBJECT_GET = "/wefeed-mobile-bff/subject-api/get"
+ const val SEARCH_V2 = "/wefeed-mobile-bff/subject-api/search/v2"
+ const val SEASON_INFO_V2 = "/wefeed-mobile-bff/subject-api/season-info/v2"
+ const val RESOURCE_V2 = "/wefeed-mobile-bff/subject-api/resource/v2"
+ const val PLAY_INFO_V2 = "/wefeed-mobile-bff/subject-api/play-info/v2"
+ const val STREAM_CAPTIONS = "/wefeed-mobile-bff/subject-api/get-stream-captions"
+ const val H5_HOME = "/wefeed-h5api-bff/home"
+ const val H5_SEARCH = "/wefeed-h5api-bff/subject/search"
+ const val H5_DETAIL = "/wefeed-h5api-bff/detail"
+ const val H5_PLAY = "/wefeed-h5api-bff/subject/play"
+ const val H5_CAPTION = "/wefeed-h5api-bff/subject/caption"
+ const val H5_RECOMMEND = "/wefeed-h5api-bff/subject/recommend"
+ const val H5_TRENDING = "/wefeed-h5api-bff/subject/trending"
+ const val H5_DETAIL_RECOMMEND = "/wefeed-h5api-bff/subject/detail-rec"
+ const val H5_FILTER = "/wefeed-h5api-bff/subject/filter"
+ const val H5_UPCOMING = "/wefeed-h5api-bff/upcoming-subject-list"
+ const val H5_RANKING = "/wefeed-h5api-bff/ranking-list/content"
+ const val H5_PLATFORM_PLAYLIST = "/wefeed-h5api-bff/platform/play-list"
+ const val H5_PLATFORM_MONTH = "/wefeed-h5api-bff/platform/play-list-month"
+ const val H5_STAFF_RELATED = "/wefeed-h5api-bff/staff/staff-related"
+ const val H5_STAFF_SUBJECTS = "/wefeed-h5api-bff/staff/subject-list"
+ const val H5_TAB_OPERATING = "/wefeed-h5api-bff/tab-operating"
+ const val H5_POST_LIST = "/wefeed-h5api-bff/post/list/subject"
+ const val H5_EVERYONE_SEARCH = "/wefeed-h5api-bff/subject/everyone-search"
+ const val H5_SEARCH_SUGGEST = "/wefeed-h5api-bff/subject/search-suggest"
+}
