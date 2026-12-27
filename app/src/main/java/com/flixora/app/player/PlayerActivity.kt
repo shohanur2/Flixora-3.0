@@ -77,6 +77,8 @@ class PlayerActivity : ComponentActivity() {
         }
         menuButton("Audio") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_AUDIO) }
         menuButton("Subtitles") { anchor -> showTrackMenu(anchor, C.TRACK_TYPE_TEXT) }
+        menuButton("−10s") { _ -> player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) } }
+        menuButton("+10s") { _ -> player?.let { exo -> exo.seekTo(if (exo.duration > 0) (exo.currentPosition + 10_000L).coerceAtMost(exo.duration) else exo.currentPosition + 10_000L) } }
         root.addView(topControls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
             topMargin = (8 * resources.displayMetrics.density).toInt()
             marginEnd = (8 * resources.displayMetrics.density).toInt()
@@ -118,8 +120,6 @@ class PlayerActivity : ComponentActivity() {
                 val resume = getSharedPreferences("playback_resume", MODE_PRIVATE)
                     .getLong(intent.getStringExtra(EXTRA_SUBJECT_ID).orEmpty(), 0L)
                 if (resume > 5_000L) exo.seekTo(resume)
-                exo.setSeekBackIncrementMs(10_000L)
-                exo.setSeekForwardIncrementMs(10_000L)
                 exo.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
