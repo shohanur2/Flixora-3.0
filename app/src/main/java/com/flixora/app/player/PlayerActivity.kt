@@ -82,6 +82,8 @@ class PlayerActivity : ComponentActivity() {
                         Toast.makeText(this@PlayerActivity, "Unable to play this source", Toast.LENGTH_LONG).show()
                     }
                 })
+                exo.setSeekBackIncrementMs(10_000L)
+                exo.setSeekForwardIncrementMs(10_000L)
                 exo.prepare()
                 exo.playWhenReady = true
             }
