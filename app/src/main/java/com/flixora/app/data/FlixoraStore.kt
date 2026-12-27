@@ -54,7 +54,7 @@ class FlixoraStore(context: Context) : SQLiteOpenHelper(context, "flixora_librar
         writableDatabase.update("downloads", ContentValues().apply {
             put("status", status); put("progress", progress)
             if (localPath != null) put("local_path", localPath)
-            if (error != null) put("error_message", error)
+            if (error != null) put("error_message", error) else if (status == "completed") putNull("error_message")
             put("updated_at", System.currentTimeMillis())
         }, "work_id=?", arrayOf(workId))
     }
