@@ -186,9 +186,8 @@ private fun CineNovaApp() {
                 },
                 onDownload = { stream ->
                     val url = stream.optString("url")
-                    if (!url.endsWith(".mp4", true) && !url.contains(".mp4?")) {
-                        Toast.makeText(context, "This source is not a direct MP4 download yet.", Toast.LENGTH_LONG).show()
-                    } else runCatching {
+                    runCatching {
+                        require(url.startsWith("https://") || url.startsWith("http://")) { "No downloadable media URL was returned." }
                         val headers = repo.api.mediaHeaders(url, stream)
                         val id = DownloadManager.enqueue(context, selected!!.title, url, headers).toString()
                         repo.store.addDownload(id, selected!!, url, headers)
@@ -283,7 +282,7 @@ private fun CineNovaApp() {
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = { streamOptions.firstOrNull()?.let { stream ->
                         val url = stream.optString("url")
-                        if (url.endsWith(".mp4", true) || url.contains(".mp4?")) {
+                        if (url.startsWith("https://") || url.startsWith("http://")) {
                             val headers = repo.api.mediaHeaders(url, stream)
                             val work = DownloadManager.enqueue(context, selected!!.title, url, headers).toString()
                             repo.store.addDownload(work, selected!!, url, headers); refreshLibrary()
