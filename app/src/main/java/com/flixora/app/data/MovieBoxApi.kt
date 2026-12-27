@@ -192,7 +192,7 @@ class MovieBoxApi(context: Context) {
             val entry = download.optJSONObject(i) ?: continue
             val renditions = entry.optJSONArray("resources") ?: continue
             for (j in 0 until renditions.length()) renditions.optJSONObject(j)?.let { stream ->
-                val host = runCatching { okhttp3.HttpUrl.get(stream.optString("url")).host }.getOrDefault("")
+                val host = runCatching { stream.optString("url").toHttpUrl().host }.getOrDefault("")
                 val duration = stream.optLong("duration", 0L)
                 if (stream.optString("url").startsWith("https://") &&
                     !host.endsWith("macdn.aoneroom.com") &&
