@@ -10,6 +10,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.flixora.app.data.PlaybackResource
+import com.flixora.app.data.MediaItem as AppMediaItem
 
 @UnstableApi
 object PlayerEngine {
@@ -34,11 +35,19 @@ object PlayerEngine {
         player.playWhenReady = true
     }
 
-    fun launch(context: Context, resource: PlaybackResource, title: String = "FLIXORA") {
+    fun launch(context: Context, resource: PlaybackResource, title: String = "FLIXORA", historyItem: AppMediaItem? = null, season: Int = 0, episode: Int = 0) {
         val intent = Intent(context, PlayerActivity::class.java).apply {
             putExtra(PlayerActivity.EXTRA_URL, resource.url)
             putExtra(PlayerActivity.EXTRA_HEADERS, HashMap(resource.headers))
             putExtra(PlayerActivity.EXTRA_TITLE, title)
+            historyItem?.let {
+                putExtra(PlayerActivity.EXTRA_SUBJECT_ID, it.id)
+                putExtra(PlayerActivity.EXTRA_POSTER, it.posterUrl)
+                putExtra(PlayerActivity.EXTRA_KIND, it.kind)
+                putExtra(PlayerActivity.EXTRA_YEAR, it.year)
+                putExtra(PlayerActivity.EXTRA_SEASON, season)
+                putExtra(PlayerActivity.EXTRA_EPISODE, episode)
+            }
             resource.subtitles.firstOrNull()?.let {
                 putExtra(PlayerActivity.EXTRA_SUBTITLE_URL, it.url)
                 putExtra(PlayerActivity.EXTRA_SUBTITLE_LANGUAGE, it.language)
