@@ -81,6 +81,8 @@ private fun CineNovaApp() {
     var showSourcePicker by remember { mutableStateOf(false) }
     var busyPlayback by remember { mutableStateOf(false) }
     var selectedSubtitle by remember { mutableIntStateOf(0) }
+    var apiTestStatus by remember { mutableStateOf("Not tested on this device") }
+    var apiTesting by remember { mutableStateOf(false) }
 
     fun refreshLibrary() {
         savedItems = repo.store.saved()
@@ -245,7 +247,19 @@ private fun CineNovaApp() {
             else -> ProfileScreen(
                 Modifier.padding(pad), historyItems, playerPrefs,
                 onOpen = { selected = it; season = 1; episode = 1 },
-                onClearHistory = { repo.store.clearHistory(); refreshLibrary() }
+                onClearHistory = { repo.store.clearHistory(); refreshLibrary() },
+                apiTestStatus = apiTestStatus,
+                apiTesting = apiTesting,
+                onTestConnection = {
+                    scope.launch {
+                        apiTesting = true
+                        apiTestStatus = "Checking visitor session and live catalogue…"
+                        runCatching { repo.api.visitorLogin(true); repo.home() }
+                            .onSuccess { apiTestStatus = "Connected • ${it.size} live titles received" }
+                            .onFailure { apiTestStatus = "Connection failed • ${it.message ?: "Unknown error"}" }
+                        apiTesting = false
+                    }
+                }
             )
         }
     }
@@ -484,7 +498,10 @@ private fun ProfileScreen(
     history: List<HistoryEntry>,
     prefs: android.content.SharedPreferences,
     onOpen: (MediaItem) -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    apiTestStatus: String,
+    apiTesting: Boolean,
+    onTestConnection: () -> Unit
 ) {
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
     var speed by remember { mutableFloatStateOf(prefs.getFloat("default_speed", 1f)) }
@@ -498,7 +515,14 @@ private fun ProfileScreen(
                 Text("Flixora 3.0 • Local library", color = Muted, fontSize = 12.sp)
             }
         }
-        Text("Player settings", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Device connection test", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(apiTestStatus, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Button(onClick = onTestConnection, enabled = !apiTesting, colors = ButtonDefaults.buttonColors(containerColor = Navy), shape = RoundedCornerShape(14.dp)) {
+            if (apiTesting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Blue)
+            else Icon(Icons.Default.Wifi, null, tint = Blue)
+            Text("  Test MovieBox connection", color = Color.White)
+        }
+        Text("Player settings", color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 20.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Resume playback", color = Color.White, fontWeight = FontWeight.SemiBold)
